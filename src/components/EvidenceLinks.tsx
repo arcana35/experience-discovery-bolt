@@ -1,0 +1,29 @@
+import { Link2 } from 'lucide-react';
+
+interface EvidenceLinksProps {
+  evidence: Array<{ id: string; title: string }>;
+  onSelect?: (id: string) => void;
+}
+
+export default function EvidenceLinks({ evidence, onSelect }: EvidenceLinksProps) {
+  if (evidence.length === 0) return null;
+  return (
+    <div className="mt-4 pt-4 border-t border-white/5">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-sky-300/80 mb-2">
+        <Link2 size={14} />
+        根拠となった経験
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {evidence.map((e) => (
+          <button
+            key={e.id}
+            onClick={() => onSelect?.(e.id)}
+            className="inline-flex max-w-full items-center rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-200 ring-1 ring-sky-400/20 hover:bg-sky-400/20 hover:ring-sky-400/40 transition-colors text-left"
+          >
+            <span className="truncate">{e.title}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
