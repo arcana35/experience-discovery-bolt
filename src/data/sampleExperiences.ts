@@ -10,9 +10,9 @@ export function createSampleExperiences(): Experience[] {
     {
       id: 'sample-1',
       title: '大学祭の実行委員で750人来場のイベントを作った',
-      body: ' Zeroから企画を立てて、告知デザイン・スポンサー交渉・当日運営まで担当。台風で中止寸前になったが、雨の日の代替プランを用意しておき、屋内レイアウトに切り替えて実施できた。',
+      body: 'ゼロから企画を立てて、告知デザイン・スポンサー交渉・当日運営まで担当。台風で中止寸前になったが、雨の日の代替プランを用意しておき、屋内レイアウトに切り替えて実施できた。',
       date: '2025-11-02',
-      category: '挑戦',
+      categories: ['挑戦'],
       createdAt: '2025-11-02T10:00:00.000Z',
     },
     {
@@ -20,7 +20,7 @@ export function createSampleExperiences(): Experience[] {
       title: 'プログラミングを独学して投票アンケートアプリを公開',
       body: '友達と「意見が言いにくい場」について話すことが多く、匿名アンケートツールを作って学園祭で実際に使ってもらった。利用者の反応を見てUIを3回作り直した。',
       date: '2025-09-20',
-      category: '学び',
+      categories: ['学び'],
       createdAt: '2025-09-20T10:00:00.000Z',
     },
     {
@@ -28,7 +28,7 @@ export function createSampleExperiences(): Experience[] {
       title: '一人で台湾を旅して、現地の学生と友達になった',
       body: '言葉が通じなくても身振りと翻訳アプリで乗り切った。夜市で隣にいた学生グループと一緒に食べ歩きし、彼らの学生生活の話を聞くのが一番楽しかった。',
       date: '2025-08-12',
-      category: '旅',
+      categories: ['旅'],
       createdAt: '2025-08-12T10:00:00.000Z',
     },
     {
@@ -36,7 +36,7 @@ export function createSampleExperiences(): Experience[] {
       title: 'アルバイト先で新人向けマニュアルを作り直した',
       body: '口頭で教えていた部分を図とチェックリストに整理したら、新人の教育期間が半分になった。誰も手順を気にしていなかった部分を可視化できたのが嬉しかった。',
       date: '2025-07-01',
-      category: '仕事',
+      categories: ['仕事'],
       createdAt: '2025-07-01T10:00:00.000Z',
     },
     {
@@ -44,7 +44,7 @@ export function createSampleExperiences(): Experience[] {
       title: '友人の悩みを深夜に聞いて、行動の壁を一緒に小さくした',
       body: '「どうすればいいか」ではなく「今日やってみる最初の一歩は何か」を一緒に考えるやり方が合っていたらしい。その後も相談してもらうことが増えた。',
       date: '2025-06-15',
-      category: '人間関係',
+      categories: ['人間関係'],
       createdAt: '2025-06-15T10:00:00.000Z',
     },
     {
@@ -52,7 +52,7 @@ export function createSampleExperiences(): Experience[] {
       title: '読書会を始めて、意見が違う人と話すのが好きだと気づいた',
       body: '月1回、同じ本を読んだ人で集まる会を自分から始めた。最初は怖かったが、自分と違う解釈を聞くのが一番おもしろいと感じた。',
       date: '2025-05-04',
-      category: '趣味',
+      categories: ['趣味'],
       createdAt: '2025-05-04T10:00:00.000Z',
     },
   ];

@@ -1,35 +1,33 @@
 import type {
-  AnalysisResult,
   AdaptationComparison,
+  AnalysisResult,
+  Discovery,
   Experience,
+  Idea,
 } from '@/types/analysis';
+import { experienceText, experienceTitle } from '@/lib/experienceUtils';
 
 /**
- * モック分析データ。
- * Adaption Responses API に差し替える際は services/analysisService.ts を変更し、
- * このファイルはフォールバック用として残す。
- *
- * モックは「経験の本文・カテゴリからキーワードを拾い、本当にあった経験を根拠にする」
- * ことで、実際のAPIに近い挙動をするようにしている。
+ * デモ用のモック分析。
+ * 入力された経験だけを根拠にし、性格や能力を断定しない。
+ * Adaption Responses API へ差し替える際は services/analysisService.ts を変更する。
  */
 
-function pickKeyword(
-  text: string,
-  keywords: string[],
-): string | undefined {
-  return keywords.find((k) => text.includes(k));
+function matching(experiences: Experience[], pattern: RegExp): Experience[] {
+  return experiences.filter((experience) =>
+    pattern.test(experienceText(experience)),
+  );
 }
 
-const CATEGORY_LABEL: Record<string, string> = {
-  仕事: '仕事',
-  学び: '学び',
-  趣味: '趣味',
-  人間関係: '人間関係',
-  挑戦: '挑戦',
-  旅: '旅',
-  イベント: 'イベント',
-  その他: 'その他',
-};
+function ids(experiences: Experience[], limit = 3): string[] {
+  return experiences.slice(0, limit).map((experience) => experience.id);
+}
+
+function confidence(evidenceCount: number): Discovery['confidence'] {
+  if (evidenceCount >= 3) return '中';
+  if (evidenceCount === 2) return '中';
+  return '低';
+}
 
 export function buildMockAnalysis(experiences: Experience[]): AnalysisResult {
   const analyzedAt = new Date().toISOString();
@@ -39,233 +37,208 @@ export function buildMockAnalysis(experiences: Experience[]): AnalysisResult {
       ideas: [],
       analyzedAt,
       source: 'mock',
+      inputExperienceIds: [],
     };
   }
 
-  const allText = experiences
-    .map((e) => `${e.title} ${e.body} ${e.category ?? ''}`)
-    .join(' / ');
+  const discoveries: Discovery[] = [];
+  const addDiscovery = (discovery: Discovery) => {
+    if (discovery.evidenceExperienceIds.length > 0) discoveries.push(discovery);
+  };
 
-  const discoveries: AnalysisResult['discoveries'] = [];
-  const ideas: AnalysisResult['ideas'] = [];
-
-  // --- 興味 ---
-  const interestKeywords: Array<{ word: string; label: string }> = [
-    { word: '作', label: 'ものづくり・制作' },
-    { word: '開発', label: 'ものづくり・制作' },
-    { word: 'デザイン', label: 'デザイン・表現' },
-    { word: '旅', label: '知らない環境に飛び込むこと' },
-    { word: '読書', label: '本や人の考えを巡らせること' },
-  ];
-  const hitInterest = interestKeywords.find((k) => allText.includes(k.word));
-  if (hitInterest) {
-    const evidence = experiences
-      .filter(
-        (e) =>
-          `${e.title}${e.body}`.includes(hitInterest.word) ||
-          e.category === '趣味' ||
-          e.category === '学び',
-      )
-      .slice(0, 3)
-      .map((e) => e.id);
-    if (evidence.length > 0) {
-      discoveries.push({
-        id: 'd-interest',
-        kind: 'interest',
-        title: `「${hitInterest.label}」への興味が複数の経験から浮かび上がる`,
-        description: `異なる場面で「${hitInterest.label}」に関わる行動を自発的に選んでいる可能性があります。これは性格ではなく、2025年の行動から読み取れる仮説です。`,
-        evidenceExperienceIds: evidence,
-      });
-    }
-  }
-
-  // --- 強み ---
-  const strengthKeywords: Array<{ word: string; label: string }> = [
-    { word: '整理', label: '情報を形にする力' },
-    { word: 'マニュアル', label: '情報を形にする力' },
-    { word: '企画', label: 'ゼロから動かす力' },
-    { word: '作り直', label: '反応を見て改善する力' },
-    { word: '改善', label: '反応を見て改善する力' },
-  ];
-  const hitStrength = strengthKeywords.find((k) => allText.includes(k.word));
-  if (hitStrength) {
-    const evidence = experiences
-      .filter((e) => `${e.title}${e.body}`.includes(hitStrength.word))
-      .slice(0, 3)
-      .map((e) => e.id);
-    if (evidence.length > 0) {
-      discoveries.push({
-        id: 'd-strength',
-        kind: 'strength',
-        title: `「${hitStrength.label}」が発揮された場面が複数ある`,
-        description: `複数の経験で「${hitStrength.label}」に関わる描写が見つかりました。得意・不得意の断定ではなく、今後の選択肢を広げるための仮説として受け取ってください。`,
-        evidenceExperienceIds: evidence,
-      });
-    }
-  }
-
-  // --- 行動傾向 ---
-  const behaviorKeywords = ['一人', '自分から', '始め', '独学'];
-  const hitBehavior = behaviorKeywords.find((k) => allText.includes(k));
-  if (hitBehavior) {
-    const evidence = experiences
-      .filter((e) => `${e.title}${e.body}`.includes(hitBehavior))
-      .slice(0, 3)
-      .map((e) => e.id);
-    if (evidence.length > 0) {
-      discoveries.push({
-        id: 'd-behavior',
-        kind: 'behavior',
-        title: '他の誰かが用意した枠ではなく、自分から場を作る行動が目立つ',
-        description:
-          '待つのではなく動き出した経験が複数あります。これは特定の場面だけで起きた偶然かもしれません。過去の仮説として見てください。',
-        evidenceExperienceIds: evidence,
-      });
-    }
-  }
-
-  // --- 変化 ---
-  const changeKeywords = ['気づいた', '好きだと', '変わ', '作り直'];
-  const hitChange = changeKeywords.find((k) => allText.includes(k));
-  if (hitChange) {
-    const evidence = experiences
-      .filter((e) => `${e.title}${e.body}`.includes(hitChange))
-      .slice(0, 3)
-      .map((e) => e.id);
-    if (evidence.length > 0) {
-      discoveries.push({
-        id: 'd-change',
-        kind: 'change',
-        title: '期間を通して「やり方」より「見方」が変わった経験がある',
-        description:
-          '途中で解釈ややり方を変えた経験が見つかります。当初の計画通りに進めなくても結果が残っていること自体が、次の挑戦の材料になるかもしれません。',
-        evidenceExperienceIds: evidence,
-      });
-    }
-  }
-
-  // --- 矛盾 ---
-  const hasSolo = experiences.some((e) =>
-    `${e.title}${e.body}`.match(/一人|独学|自分で/),
+  const interestEvidence = matching(
+    experiences,
+    /作|開発|デザイン|写真|読書|旅|学|技術|創作|アプリ/,
   );
-  const hasGroup = experiences.some(
-    (e) =>
-      e.category === '人間関係' ||
-      `${e.title}${e.body}`.match(/一緒|相談|友達|友人|実行委員|読書会/),
+  addDiscovery({
+    id: 'd-interest',
+    kind: 'interest',
+    title: '作ることや知らない世界へ触れることへの興味が見える',
+    description:
+      '複数の経験で、制作・学習・探索に関わる行動が選ばれている可能性があります。性格の断定ではなく、記録された行動からの仮説です。',
+    reason: '制作、学習、旅、写真など、興味の手がかりになる言葉を含む経験を根拠にしました。',
+    evidenceExperienceIds: ids(interestEvidence),
+    confidence: confidence(interestEvidence.length),
+    discoveredAt: analyzedAt,
+  });
+
+  const behaviorEvidence = matching(
+    experiences,
+    /自分から|始め|独学|企画|作り直|改善|整理|挑戦/,
   );
-  if (hasSolo && hasGroup) {
-    const evidence = experiences
-      .filter(
-        (e) =>
-          `${e.title}${e.body}`.match(/一人|独学|自分で/) ||
-          e.category === '人間関係' ||
-          `${e.title}${e.body}`.match(/一緒|相談|友達|友人|実行委員|読書会/),
-      )
-      .slice(0, 3)
-      .map((e) => e.id);
-    discoveries.push({
+  addDiscovery({
+    id: 'd-behavior',
+    kind: 'behavior',
+    title: '待つより、小さく始めて直していく行動が目立つ',
+    description:
+      '自分から始めたり、反応を見て作り直したりした経験があります。場面によっては偶然の可能性もあるため、仮説として見てください。',
+    reason: '開始、改善、整理、挑戦に触れた経験を根拠にしました。',
+    evidenceExperienceIds: ids(behaviorEvidence),
+    confidence: confidence(behaviorEvidence.length),
+    discoveredAt: analyzedAt,
+  });
+
+  const motivationEvidence = matching(
+    experiences,
+    /嬉し|楽し|好き|役に立|相談|友達|友人|一緒|協力|意見/,
+  );
+  addDiscovery({
+    id: 'd-motivation',
+    kind: 'motivation',
+    title: '人の反応や対話が、続ける力になっている可能性がある',
+    description:
+      '楽しさや嬉しさ、誰かとの関わりが書かれた経験があります。本人が明示していない動機は断定せず、次回確かめる材料として扱います。',
+    reason: '感情や人との関わりに触れた経験を根拠にしました。',
+    evidenceExperienceIds: ids(motivationEvidence),
+    confidence: confidence(motivationEvidence.length),
+    discoveredAt: analyzedAt,
+  });
+
+  const sorted = [...experiences].sort((a, b) =>
+    (a.date ?? a.createdAt).localeCompare(b.date ?? b.createdAt),
+  );
+  const growthEvidence = matching(
+    experiences,
+    /気づ|変わ|作り直|改善|最初は|その後|できるよう/,
+  );
+  if (sorted.length >= 2 && growthEvidence.length > 0) {
+    addDiscovery({
+      id: 'd-growth',
+      kind: 'growth',
+      title: 'やり方や見方を途中で変えた経験がある',
+      description:
+        '当初の進め方に固執せず、途中で解釈や方法を変えた記録があります。成長の断定ではなく、変化の兆候として見てください。',
+      reason: '気づき、変更、改善に触れた経験と時系列を根拠にしました。',
+      evidenceExperienceIds: ids(growthEvidence),
+      confidence: confidence(growthEvidence.length),
+      discoveredAt: analyzedAt,
+    });
+  }
+
+  const soloEvidence = matching(experiences, /一人|独学|自分で/);
+  const groupEvidence = matching(
+    experiences,
+    /一緒|相談|友達|友人|協力|読書会|実行委員/,
+  );
+  if (soloEvidence.length > 0 && groupEvidence.length > 0) {
+    addDiscovery({
+      id: 'd-hidden',
+      kind: 'hidden',
+      title: '一人で深める時間と、誰かと広げる時間をつないでいる',
+      description:
+        '一人で取り組んだ経験と、人と関わった経験の両方があります。どちらか一方ではなく、切り替えながら可能性を広げている仮説です。',
+      reason: '単独の経験と共同の経験が別々に記録されていることを根拠にしました。',
+      evidenceExperienceIds: ids([...soloEvidence, ...groupEvidence], 4),
+      counterEvidenceExperienceIds: ids(groupEvidence, 2),
+      confidence: '中',
+      discoveredAt: analyzedAt,
+    });
+    addDiscovery({
       id: 'd-contradiction',
       kind: 'contradiction',
-      title: '「一人で深める時間」と「誰かと広がる時間」の両方が大切になっている',
+      title: '「一人で集中したい」と「人と関わりたい」が両立している',
       description:
-        '一人で集中した経験と、人と関わった経験がどちらも見つかります。矛盾ではなく、切り替えられている可能性があります。ここは確定ではなく仮説です。',
-      evidenceExperienceIds: evidence,
+        '矛盾に見える二つの傾向が記録されています。どちらが本当か決めるのではなく、場面ごとの使い分けとして眺める材料です。',
+      reason: '単独と共同、両方の経験を根拠と反対側の根拠として示しました。',
+      evidenceExperienceIds: ids(soloEvidence),
+      counterEvidenceExperienceIds: ids(groupEvidence),
+      confidence: '中',
+      discoveredAt: analyzedAt,
     });
   }
 
-  // --- アイデア ---
-  const peopleEvidence = experiences
-    .filter(
-      (e) =>
-        e.category === '人間関係' ||
-        `${e.title}${e.body}`.match(/相談|友達|友人|悩み/),
-    )
-    .slice(0, 3);
-  const makeEvidence = experiences
-    .filter((e) => `${e.title}${e.body}`.match(/作|開発|アプリ|企画/))
-    .slice(0, 3);
-
-  if (makeEvidence.length > 0) {
-    ideas.push({
-      title: '「最初の一歩」を可視化する小さなツールを作る',
-      summary:
-        '経験の中で「行動の壁を小さくした」「作り直して改善した」という流れが複数あります。誰かが次の一歩を踏み出すための、小さくて完成度の低いツールを2026年に作ってみてはどうでしょうか。',
-      reason:
-        'ゼロから作った経験と、反応を見て改善した経験が噛み合うと、小さなものが短期間で形になる状態になりやすい。',
-      firstStep:
-        '来週、身近な人の「やりたいのにできていないこと」を3つ聞いて、そのうち1つを30分で作れる形に書き出す。',
-      relatedDiscoveryIds: discoveries
-        .filter((d) => d.kind === 'strength' || d.kind === 'interest')
-        .map((d) => d.id!)
-        .filter(Boolean),
-    });
-  }
-
-  if (peopleEvidence.length > 0) {
-    ideas.push({
-      title: '「意見が言いにくい場」を対象にした小さな読書会・ワークショップ',
-      summary:
-        '匿名アンケートや友人との対話、読書会など、意見を引き出す場づくりの経験がつながります。既存のフォーマットを使わず、自分流の「意見を言いやすい場」を1回だけ開いてみてはどうでしょうか。',
-      reason:
-        '人との関わり方と、自分から場を始めた経験が重なっており、開催そのものより「参加者の反応を変える」ことに挑戦しやすい。',
-      firstStep:
-        '次の読書会や食事会で「今日は結論を出さずに意見だけ言う時間」を10分だけ設けてみる。',
-      relatedDiscoveryIds: discoveries
-        .filter((d) => d.kind === 'behavior' || d.kind === 'interest')
-        .map((d) => d.id!)
-        .filter(Boolean),
-    });
-  }
-
-  // --- 汎用フォールバック（キーワードが少ない場合でも最低1件） ---
-  if (ideas.length === 0) {
-    const first = experiences[0];
-    ideas.push({
-      title: '普段の経験と逆の立場を1回だけ経験してみる',
-      summary: `${first.title}と逆の立場（教える側↔教わる側、開催する側↔参加する側）を1回だけ試すと、これまでの経験の見方が変わる可能性があります。`,
-      reason:
-        '経験を違う角度から眺めると、共通点や意外なつながりが見えやすくなるため。あくまで仮説です。',
-      firstStep: `今月中に、${first.title}に関係する人の立場を1回だけ体験してみる予定を入れる。`,
-      relatedDiscoveryIds: discoveries.map((d) => d.id!),
-    });
-  }
   if (discoveries.length === 0) {
-    discoveries.push({
+    addDiscovery({
       id: 'd-general',
-      kind: 'behavior',
-      title: '記録された経験すべてに共通する流れを確かめる余地がある',
+      kind: 'hidden',
+      title: '共通点を見つけるには、もう少し経験の材料が必要',
       description:
-        '今回のモック分析では強い共通点を見つけられませんでした。経験をもう1〜2件追加すると、つながりが見えてくる可能性があります。',
-      evidenceExperienceIds: experiences.slice(0, 3).map((e) => e.id),
+        '今回のデモ分析では強い共通点を見つけられませんでした。経験をもう1〜2件追加すると、つながりが見えてくる可能性があります。',
+      reason: '根拠が不足しているため、無理に傾向を断定していません。',
+      evidenceExperienceIds: ids(experiences),
+      confidence: '低',
+      discoveredAt: analyzedAt,
     });
   }
+
+  const first = experiences[0];
+  const makeEvidence = matching(experiences, /作|開発|アプリ|企画|整理/);
+  const peopleEvidence = matching(
+    experiences,
+    /相談|友達|友人|協力|読書会|意見/,
+  );
+  const exploreEvidence = matching(experiences, /旅|写真|新しい|挑戦|学/);
+  const relatedIds = discoveries.map((discovery) => discovery.id!).filter(Boolean);
+
+  const ideas: Idea[] = [
+    {
+      id: 'idea-practical',
+      direction: 'practical',
+      title: '身近な困りごとを小さな道具にしてみる',
+      summary:
+        'これまで作ったり整理したりした経験を活かし、身近な人の小さな困りごとを30分で試せる形にします。',
+      reason: '制作や改善の経験を、すぐ試せる行動へつなげる案です。',
+      firstStep: '身近な人に「面倒だと感じていること」を3つ聞き、1つだけ紙に描いてみる。',
+      difficulty: '易しい',
+      evidenceExperienceIds: ids(makeEvidence.length ? makeEvidence : [first]),
+      featureLabels: ['小さく始める', '反応を見て直す'],
+      relatedDiscoveryIds: relatedIds,
+    },
+    {
+      id: 'idea-exploratory',
+      direction: 'exploratory',
+      title: '意見を言いやすい小さな場を一度開いてみる',
+      summary:
+        '対話や協力の経験を材料に、結論を急がず意見だけを出し合う短い場を試します。',
+      reason: '人との関わりが記録されているため、新しい分野として場づくりを試す案です。',
+      firstStep: '次の集まりで、10分だけ「結論を出さずに意見を言う時間」を設けてみる。',
+      difficulty: '普通',
+      evidenceExperienceIds: ids(peopleEvidence.length ? peopleEvidence : [first]),
+      featureLabels: ['対話', '場づくり'],
+      relatedDiscoveryIds: relatedIds,
+    },
+    {
+      id: 'idea-unexpected',
+      direction: 'unexpected',
+      title: `「${experienceTitle(first)}」と逆の立場を一度経験してみる`,
+      summary:
+        '教える側と教わる側、開く側と参加する側など、普段と逆の立場を一度だけ試し、経験の見方を変えます。',
+      reason: '一見関係のない立場を組み合わせると、隠れた共通点が見えやすくなるためです。',
+      firstStep: '今月中に、逆の立場を体験できる予定を1つ入れる。',
+      difficulty: '普通',
+      evidenceExperienceIds: ids(exploreEvidence.length ? exploreEvidence : [first]),
+      featureLabels: ['視点の切り替え', '意外な組み合わせ'],
+      relatedDiscoveryIds: relatedIds,
+    },
+  ];
 
   return {
     discoveries,
     ideas,
     analyzedAt,
     source: 'mock',
+    inputExperienceIds: experiences.map((experience) => experience.id),
   };
 }
 
-/** Adaptation Comparison 画面用のモック比較データ */
 export function buildMockComparison(): AdaptationComparison {
   return {
     original:
       'あなたは挑戦好きで、人を引っ張るリーダータイプです。これからも積極的に新しいことを始めていくと良いでしょう。',
     improved:
-      '2025年の経験の中で、あなたは「枠が用意されるのを待つ」より「小さくても自分から場を作る」行動を3回選んでいます（※仮説）。2026年も、最初の一歩が小さくて済む場を選ぶほど動きやすいかもしれません。たとえば、来月中に1回だけ主催側に回ってみるのはどうでしょう。',
+      '記録された経験では、枠が用意されるのを待つより、小さくても自分から場を作る行動が複数見られます（仮説）。次も、最初の一歩が小さくて済む場を選ぶと動きやすいかもしれません。',
     improvements: [
-      '性格の断定（リーダータイプ）を、経験に基づく仮説（※仮説の注記つき）に置き換えた',
-      '根拠となる経験（3件）とつながりを明示した',
-      '「これからも」のような一般論を、時期と行動が具体な提案に変えた',
-      '最初の一歩として、今できる小さな行動を1つに絞った',
+      '性格の断定を、経験に基づく仮説へ置き換えた',
+      '根拠となる経験とのつながりを示した',
+      '一般論を、具体的な次の一歩へ変えた',
+      '押し付けにならない言い方にした',
     ],
     evaluation: [
+      { label: '根拠との整合性', score: 92 },
       { label: '具体性', score: 88 },
-      { label: '根拠の明確さ', score: 92 },
-      { label: '押し付けがましさの少なさ', score: 85 },
-      { label: '行動につなげやすさ', score: 90 },
+      { label: '新規性', score: 76 },
+      { label: '分析の一貫性', score: 86 },
+      { label: 'アイデアの実用性', score: 90 },
     ],
   };
 }
