@@ -14,58 +14,103 @@ export type ExperienceCategory =
   | 'イベント'
   | 'その他';
 
+export type YesNoAnswer = 'yes' | 'no' | 'unknown';
+
+export interface ExperiencePhoto {
+  /** 縮小済み画像の data URL。外部送信はしない。 */
+  dataUrl: string;
+  name?: string;
+  /** ユーザーが書いた短い説明 */
+  description?: string;
+  /** デモ写真分析の説明。ユーザーが修正できる。 */
+  aiDescription?: string;
+}
+
+export interface ExperienceAnswers {
+  yesNo?: Record<string, YesNoAnswer>;
+  choices?: string[];
+  otherChoice?: string;
+  followUps?: Record<string, string>;
+}
+
+export interface ExperienceRatings {
+  fun?: number;
+  difficulty?: number;
+  retry?: number;
+  initiative?: number;
+}
+
 /** ユーザーが入力する1つの経験 */
 export interface Experience {
   id: string;
-  /** 必須 */
+  /** 任意入力。空の場合は本文や写真説明から表示用タイトルを補う。 */
   title: string;
-  /** 必須 */
+  /** 自由記述。写真だけの記録では空でもよい。 */
   body: string;
-  /** 任意 (YYYY-MM-DD) */
   date?: string;
-  /** 任意 */
+  /** 旧データ互換用の単一カテゴリ */
   category?: ExperienceCategory | string;
+  /** 現在の複数カテゴリ */
+  categories?: string[];
+  photo?: ExperiencePhoto;
+  answers?: ExperienceAnswers;
+  ratings?: ExperienceRatings;
+  sourceType?: 'text' | 'photo' | 'mixed';
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type DiscoveryKind =
-  | 'interest' // 興味
-  | 'strength' // 強み
-  | 'behavior' // 行動傾向
-  | 'change' // 変化
-  | 'contradiction'; // 矛盾
+  | 'interest'
+  | 'behavior'
+  | 'motivation'
+  | 'growth'
+  | 'hidden'
+  | 'contradiction'
+  // 旧モック結果との互換用
+  | 'strength'
+  | 'change';
+
+export type DiscoveryFeedback = 'fits' | 'slightly-off' | 'does-not-fit';
 
 export interface Discovery {
   id?: string;
   title: string;
   description: string;
+  reason?: string;
   evidenceExperienceIds: string[];
-  /** カード表示用の任意ラベル。API差し替え後も任意項目として扱う */
+  counterEvidenceExperienceIds?: string[];
+  confidence?: '高' | '中' | '低';
+  discoveredAt?: string;
   kind?: DiscoveryKind;
 }
 
+export type IdeaDirection = 'practical' | 'exploratory' | 'unexpected';
+export type IdeaStatus = '気になる' | '挑戦予定' | '実行中' | '完了' | '保留';
+
 export interface Idea {
+  id?: string;
   title: string;
   summary: string;
   reason: string;
   firstStep: string;
-  /** 紐づく発見の id（Discovery.id）。任意 */
+  direction?: IdeaDirection;
+  difficulty?: '易しい' | '普通' | '難しい';
+  evidenceExperienceIds?: string[];
+  featureLabels?: string[];
   relatedDiscoveryIds?: string[];
 }
 
 export interface AnalysisResult {
   discoveries: Discovery[];
   ideas: Idea[];
-  /** ISO文字列。いつ分析したか */
   analyzedAt: string;
-  /** モックフォールバックで生成された結果かどうか（UIで表示に使う） */
   source: 'mock' | 'api';
+  inputExperienceIds?: string[];
 }
 
-/** Adaptation Comparison 画面で使う比較データ */
 export interface AdaptationEvaluation {
   label: string;
-  /** 0-100 */
   score: number;
 }
 
