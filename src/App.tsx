@@ -1,162 +1,252 @@
 import { useState } from 'react';
+import type { Experience } from '@/types/analysis';
 import useAppData from '@/hooks/useAppData';
 import Dashboard from '@/pages/Dashboard';
 import ExperienceInputPage from '@/pages/ExperienceInput';
+import ExperienceLibrary from '@/pages/ExperienceLibrary';
 import Analysis from '@/pages/Analysis';
 import ConnectionMap from '@/pages/ConnectionMap';
 import IdeaDiscovery from '@/pages/IdeaDiscovery';
 import AdaptationComparison from '@/pages/AdaptationComparison';
+import Settings from '@/pages/Settings';
 import {
-  LayoutDashboard,
   BookOpen,
-  Search,
-  Network,
-  Lightbulb,
   Columns2,
+  Home,
+  Lightbulb,
+  Menu,
+  Network,
+  PenLine,
+  Search,
+  Settings as SettingsIcon,
+  X,
 } from 'lucide-react';
 
 type PageId =
-  | 'dashboard'
-  | 'experience'
-  | 'analysis'
+  | 'home'
+  | 'record'
+  | 'library'
+  | 'discoveries'
   | 'map'
   | 'ideas'
-  | 'comparison';
+  | 'comparison'
+  | 'settings';
 
 const NAV: Array<{
   id: PageId;
   label: string;
-  shortLabel: string;
-  icon: typeof LayoutDashboard;
+  description: string;
+  icon: typeof Home;
 }> = [
-  { id: 'dashboard', label: 'Home', shortLabel: 'Home', icon: LayoutDashboard },
-  { id: 'experience', label: 'Experience Input', shortLabel: '入力', icon: BookOpen },
-  { id: 'analysis', label: 'Analysis', shortLabel: '分析', icon: Search },
-  { id: 'map', label: 'Connection Map', shortLabel: 'マップ', icon: Network },
-  { id: 'ideas', label: 'Idea Discovery', shortLabel: 'アイデア', icon: Lightbulb },
-  { id: 'comparison', label: 'Adaptation Comparison', shortLabel: '比較', icon: Columns2 },
+  { id: 'home', label: 'ホーム', description: '経験を置く入口', icon: Home },
+  { id: 'record', label: '経験を記録', description: '自由記述・写真・質問', icon: PenLine },
+  { id: 'library', label: '経験一覧', description: '検索・詳細・編集', icon: BookOpen },
+  { id: 'discoveries', label: '発見', description: '根拠付きの仮説', icon: Search },
+  { id: 'map', label: 'つながりマップ', description: '関係を見渡す', icon: Network },
+  { id: 'ideas', label: 'アイデア', description: '次の一歩を選ぶ', icon: Lightbulb },
+  { id: 'comparison', label: '改善比較', description: '初期出力と改善後', icon: Columns2 },
+  { id: 'settings', label: '設定', description: '保存とプライバシー', icon: SettingsIcon },
 ];
 
 export default function App() {
-  const [page, setPage] = useState<PageId>('dashboard');
+  const [page, setPage] = useState<PageId>('home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [editing, setEditing] = useState<Experience | null>(null);
   const data = useAppData();
   const analysisResult =
     data.analysis.status === 'done' ? data.analysis.result : null;
 
-  return (
-    <div className="min-h-screen bg-[#0a1020] text-slate-200 antialiased">
-      {/* Background */}
-      <div className="pointer-events-none fixed inset-0">
-        <div className="absolute top-0 left-1/4 h-96 w-96 rounded-full bg-sky-500/[0.07] blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-cyan-400/[0.05] blur-3xl" />
-      </div>
+  const go = (next: PageId) => {
+    setPage(next);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
-      {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#0a1020]/85 backdrop-blur-lg">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex h-14 items-center justify-between">
+  const startEdit = (experience: Experience) => {
+    setEditing(experience);
+    go('record');
+  };
+
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <button onClick={() => go('home')} className="flex items-center gap-3 px-2 py-1 text-left">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-300 via-cyan-400 to-violet-400 text-sm font-bold text-[#081225] shadow-lg shadow-sky-500/20">
+          26
+        </span>
+        <span>
+          <span className="block text-sm font-semibold leading-tight text-white">2026</span>
+          <span className="block text-[11px] leading-tight text-slate-500">Experience Discovery AI</span>
+        </span>
+      </button>
+
+      <nav className="mt-8 space-y-1.5" aria-label="主な画面">
+        {NAV.map((item) => {
+          const selected = page === item.id;
+          return (
             <button
-              onClick={() => setPage('dashboard')}
-              className="flex items-center gap-2.5"
+              key={item.id}
+              onClick={() => go(item.id)}
+              aria-current={selected ? 'page' : undefined}
+              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
+                selected
+                  ? 'bg-sky-400/12 text-white ring-1 ring-sky-300/30 shadow-[0_0_24px_rgba(56,189,248,.12)]'
+                  : 'text-slate-400 hover:bg-white/5 hover:text-white'
+              }`}
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-cyan-500 text-sm font-bold text-[#0a1020]">
-                26
-              </span>
-              <span className="text-sm font-semibold tracking-tight text-white">
-                Experience Discovery AI
+              <item.icon size={18} className={selected ? 'text-sky-300' : 'text-slate-500'} />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium leading-tight">{item.label}</span>
+                <span className="mt-0.5 block truncate text-[11px] leading-tight text-slate-500">{item.description}</span>
               </span>
             </button>
-            {/* Desktop nav */}
-            <nav className="hidden md:flex items-center gap-1">
-              {NAV.map((n) => (
-                <button
-                  key={n.id}
-                  onClick={() => setPage(n.id)}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors ${
-                    page === n.id
-                      ? 'bg-sky-400/10 text-sky-300 ring-1 ring-sky-400/20'
-                      : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                  }`}
-                >
-                  <n.icon size={15} />
-                  {n.label}
-                </button>
-              ))}
-            </nav>
-          </div>
-          {/* Mobile nav */}
-          <nav className="flex md:hidden gap-1 overflow-x-auto pb-2 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {NAV.map((n) => (
-              <button
-                key={n.id}
-                onClick={() => setPage(n.id)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors ${
-                  page === n.id
-                    ? 'bg-sky-400/10 text-sky-300 ring-1 ring-sky-400/20'
-                    : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <n.icon size={13} />
-                {n.shortLabel}
-              </button>
-            ))}
-          </nav>
+          );
+        })}
+      </nav>
+
+      <div className="mt-auto rounded-2xl border border-white/5 bg-white/[0.03] p-4">
+        <p className="text-xs font-medium text-slate-200">経験 {data.experiences.length}件</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+          {analysisResult
+            ? `発見 ${analysisResult.discoveries.length}件・アイデア ${analysisResult.ideas.length}件`
+            : '分析すると発見とアイデアが現れます。'}
+        </p>
+        <p className="mt-3 text-[11px] leading-relaxed text-amber-200/80">現在はデモ分析です。</p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#081225] text-slate-200 antialiased">
+      <div className="pointer-events-none fixed inset-0">
+        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-sky-500/[0.07] blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-violet-500/[0.06] blur-3xl" />
+      </div>
+
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-white/5 bg-[#081225]/92 px-4 py-5 backdrop-blur-xl lg:block">
+        {sidebar}
+      </aside>
+
+      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#081225]/90 backdrop-blur-lg lg:hidden">
+        <div className="flex h-14 items-center justify-between px-4">
+          <button onClick={() => go('home')} className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-300 to-violet-400 text-xs font-bold text-[#081225]">26</span>
+            <span className="text-sm font-semibold text-white">{NAV.find((item) => item.id === page)?.label}</span>
+          </button>
+          <button
+            onClick={() => setMobileMenuOpen((value) => !value)}
+            className="rounded-lg p-2 text-slate-300 hover:bg-white/5"
+            aria-label={mobileMenuOpen ? 'メニューを閉じる' : 'メニューを開く'}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </div>
+        {mobileMenuOpen && (
+          <div className="max-h-[calc(100vh-3.5rem)] overflow-y-auto border-t border-white/5 px-4 py-4">
+            {sidebar}
+          </div>
+        )}
       </header>
 
-      {/* Main */}
-      <main className="relative mx-auto max-w-6xl px-4 sm:px-6 py-8 sm:py-10">
-        {page === 'dashboard' && (
-          <Dashboard
-            experiences={data.experiences}
-            result={analysisResult}
-            onGoExperience={() => setPage('experience')}
-            onGoAnalysis={() => setPage('analysis')}
-            onGoIdeas={() => setPage('ideas')}
-          />
-        )}
-        {page === 'experience' && (
-          <ExperienceInputPage
-            experiences={data.experiences}
-            onAdd={data.addExperience}
-            onUpdate={data.updateExperience}
-            onDelete={data.deleteExperience}
-            onLoadSamples={data.loadSamples}
-            onNext={() => setPage('analysis')}
-          />
-        )}
-        {page === 'analysis' && (
-          <Analysis
-            experiences={data.experiences}
-            analysis={data.analysis}
-            onRun={data.runAnalysis}
-            onGoIdeas={() => setPage('ideas')}
-            onGoExperience={() => setPage('experience')}
-          />
-        )}
-        {page === 'map' && (
-          <ConnectionMap
-            experiences={data.experiences}
-            result={analysisResult}
-          />
-        )}
-        {page === 'ideas' && (
-          <IdeaDiscovery
-            experiences={data.experiences}
-            result={analysisResult}
-            onGoAnalysis={() => setPage('analysis')}
-          />
-        )}
-        {page === 'comparison' && (
-          <AdaptationComparison comparison={data.comparison} />
-        )}
-      </main>
+      <div className="relative lg:pl-72">
+        <main className="mx-auto w-full max-w-[1500px] px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:px-10 lg:pb-10">
+          {data.storageError && (
+            <p className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-100">
+              {data.storageError}
+            </p>
+          )}
 
-      <footer className="relative border-t border-white/5 py-6 text-center">
-        <p className="text-xs text-slate-600">
-          2026 — Experience Discovery AI (Hackathon Prototype)
-        </p>
-      </footer>
+          {page === 'home' && (
+            <Dashboard
+              experiences={data.experiences}
+              result={analysisResult}
+              analyzedCount={data.analyzedExperienceIds.size}
+              onAdd={data.addExperience}
+              onLoadSamples={data.loadSamples}
+              onGoExperience={() => go('record')}
+              onGoLibrary={() => go('library')}
+              onGoAnalysis={() => go('discoveries')}
+              onGoIdeas={() => go('ideas')}
+            />
+          )}
+          {page === 'record' && (
+            <ExperienceInputPage
+              experiences={data.experiences}
+              editing={editing}
+              onAdd={data.addExperience}
+              onUpdate={data.updateExperience}
+              onLoadSamples={data.loadSamples}
+              onDoneEditing={() => setEditing(null)}
+              onNext={() => go('discoveries')}
+              onGoLibrary={() => go('library')}
+            />
+          )}
+          {page === 'library' && (
+            <ExperienceLibrary
+              experiences={data.experiences}
+              analyzedIds={data.analyzedExperienceIds}
+              onEdit={startEdit}
+              onDelete={data.deleteExperience}
+              onGoInput={() => go('record')}
+            />
+          )}
+          {page === 'discoveries' && (
+            <Analysis
+              experiences={data.experiences}
+              analysis={data.analysis}
+              feedback={data.discoveryFeedback}
+              onRun={data.runAnalysis}
+              onFeedback={data.setFeedback}
+              onGoIdeas={() => go('ideas')}
+              onGoExperience={() => go('record')}
+            />
+          )}
+          {page === 'map' && (
+            <ConnectionMap
+              experiences={data.experiences}
+              result={analysisResult}
+              onGoAnalysis={() => go('discoveries')}
+            />
+          )}
+          {page === 'ideas' && (
+            <IdeaDiscovery
+              experiences={data.experiences}
+              result={analysisResult}
+              ideaStates={data.ideaStates}
+              onSetIdeaState={data.setIdeaState}
+              onGoAnalysis={() => go('discoveries')}
+            />
+          )}
+          {page === 'comparison' && (
+            <AdaptationComparison comparison={data.comparison} />
+          )}
+          {page === 'settings' && (
+            <Settings
+              experienceCount={data.experiences.length}
+              onLoadSamples={data.loadSamples}
+              onClearData={data.clearData}
+            />
+          )}
+        </main>
+
+        <footer className="relative hidden border-t border-white/5 py-6 text-center lg:block">
+          <p className="text-xs text-slate-600">2026 — Experience Discovery AI（ハッカソン試作品・デモ分析）</p>
+        </footer>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 bg-[#081225]/95 px-1 py-1.5 backdrop-blur-lg lg:hidden" aria-label="スマートフォン用ナビ">
+        {NAV.slice(0, 5).map((item) => (
+          <button
+            key={item.id}
+            onClick={() => go(item.id)}
+            aria-current={page === item.id ? 'page' : undefined}
+            className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] transition ${page === item.id ? 'bg-sky-400/15 text-sky-100' : 'text-slate-500'}`}
+          >
+            <item.icon size={17} />
+            {item.label.replace('つながりマップ', 'マップ')}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
