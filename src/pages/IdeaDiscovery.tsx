@@ -1,126 +1,179 @@
-import type { AnalysisResult, Experience } from '@/types/analysis';
+import { useState } from 'react';
+import type { AnalysisResult, Experience, IdeaStatus } from '@/types/analysis';
+import type { IdeaState } from '@/services/experienceStorage';
 import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
-import { Lightbulb, ArrowRight, Footprints } from 'lucide-react';
+import { experienceTitle } from '@/lib/experienceUtils';
+import { ArrowRight, Bookmark, Footprints, Lightbulb, X } from 'lucide-react';
 
-interface IdeaDiscoveryProps {
+interface Props {
   experiences: Experience[];
   result: AnalysisResult | null;
+  ideaStates: Record<string, IdeaState>;
+  onSetIdeaState: (ideaId: string, state: IdeaState) => void;
   onGoAnalysis: () => void;
 }
 
-export default function IdeaDiscovery({
-  experiences,
-  result,
-  onGoAnalysis,
-}: IdeaDiscoveryProps) {
+const DIRECTION_LABEL = {
+  practical: 'すぐ試せる',
+  exploratory: '新しい分野を試す',
+  unexpected: '意外な組み合わせ',
+} as const;
+
+const STATUSES: IdeaStatus[] = ['気になる', '挑戦予定', '実行中', '完了', '保留'];
+
+export default function IdeaDiscovery(props: Props) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const result = props.result;
+
   if (!result || result.ideas.length === 0) {
     return (
       <div>
-        <PageHeader
-          icon={<Lightbulb size={20} />}
-          title="Idea Discovery"
-          subtitle="発見をもとに、2026年の新しい挑戦のアイデアを提案します。"
-        />
-        <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
-          <p className="text-slate-400 text-sm">
-            まず分析を実行してください。
-          </p>
-          <button
-            onClick={onGoAnalysis}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10 transition-colors"
-          >
-            分析へ
-            <ArrowRight size={16} />
-          </button>
+        <PageHeader icon={<Lightbulb size={20} />} title="アイデア" subtitle="発見をもとに、新しい挑戦のアイデアを提案します。" />
+        <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
+          <p className="text-sm text-slate-400">まず発見の分析を実行してください。</p>
+          <button onClick={props.onGoAnalysis} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">発見へ <ArrowRight size={16} /></button>
         </div>
       </div>
     );
   }
 
+  const selectedIndex = result.ideas.findIndex(
+    (idea, index) => (idea.id ?? `idea-${index}`) === selectedId,
+  );
+  const selected = selectedIndex >= 0 ? result.ideas[selectedIndex] : null;
+
+  const renderDetails = (idea: (typeof result.ideas)[number], index: number, detailed = false) => {
+    const ideaId = idea.id ?? `idea-${index}`;
+    const state = props.ideaStates[ideaId];
+    const related = (idea.relatedDiscoveryIds ?? [])
+      .map((id) => result.discoveries.find((discovery) => discovery.id === id))
+      .filter((discovery): discovery is NonNullable<typeof discovery> => Boolean(discovery));
+    const evidenceIds = new Set([
+      ...(idea.evidenceExperienceIds ?? []),
+      ...related.flatMap((discovery) => discovery.evidenceExperienceIds),
+    ]);
+    const evidence = [...evidenceIds]
+      .map((id) => props.experiences.find((experience) => experience.id === id))
+      .filter((experience): experience is Experience => Boolean(experience));
+
+    return (
+      <div className="mt-5 space-y-4 text-sm">
+        <div>
+          <p className="mb-1 text-xs font-medium text-sky-300/80">着想の根拠</p>
+          <p className="leading-relaxed text-slate-400">{idea.reason}</p>
+        </div>
+        <div>
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-emerald-300/80"><Footprints size={13} /> 最初の一歩</p>
+          <p className="rounded-xl bg-emerald-400/5 px-4 py-3 leading-relaxed text-slate-200 ring-1 ring-emerald-400/15">{idea.firstStep}</p>
+        </div>
+        {idea.featureLabels?.length ? (
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-400">活用している特徴</p>
+            <div className="flex flex-wrap gap-2">
+              {idea.featureLabels.map((label) => <span key={label} className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-100 ring-1 ring-violet-300/25">{label}</span>)}
+            </div>
+          </div>
+        ) : null}
+        {related.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-400">関連する発見</p>
+            <ul className="space-y-1.5">
+              {related.map((discovery) => <li key={discovery.id ?? discovery.title} className="text-xs leading-relaxed text-slate-300"><span className="mr-1.5 text-slate-500">→</span>{discovery.title}</li>)}
+            </ul>
+          </div>
+        )}
+        {evidence.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-400">根拠となった経験</p>
+            <div className="flex flex-wrap gap-2">
+              {evidence.map((experience) => <span key={experience.id} className="rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-100 ring-1 ring-sky-300/20">{experienceTitle(experience)}</span>)}
+            </div>
+          </div>
+        )}
+        <div className="border-t border-white/5 pt-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() =>
+                props.onSetIdeaState(ideaId, {
+                  saved: !state?.saved,
+                  status: state?.status ?? '気になる',
+                })
+              }
+              aria-pressed={Boolean(state?.saved)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs ring-1 transition ${state?.saved ? 'bg-amber-400/20 text-amber-100 ring-amber-300/40' : 'bg-white/5 text-slate-300 ring-white/10 hover:text-white'}`}
+            >
+              <Bookmark size={14} /> {state?.saved ? '保存済み' : '保存する'}
+            </button>
+            {detailed && (
+              <select
+                value={state?.status ?? '気になる'}
+                onChange={(event) =>
+                  props.onSetIdeaState(ideaId, {
+                    saved: true,
+                    status: event.target.value as IdeaStatus,
+                  })
+                }
+                className="rounded-xl border border-white/10 bg-[#101827] px-3 py-2 text-xs text-slate-200 focus:border-sky-400/60 focus:outline-none"
+                aria-label="アイデアの状態"
+              >
+                {STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+              </select>
+            )}
+            {!detailed && state?.saved && <span className="text-xs text-amber-200">状態：{state.status}</span>}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div>
       <PageHeader
         icon={<Lightbulb size={20} />}
-        title="Idea Discovery"
-        subtitle="発見をもとに、2026年の新しい挑戦のアイデアを提案します。あなたの経験をつなげて作った仮説です。"
+        title="アイデア"
+        subtitle="発見をもとに、すぐ試せる案、新しい分野の案、意外な組み合わせの案を提案します。気に入ったものは保存して状態を変えられます。"
       />
+      {result.source === 'mock' && (
+        <p className="mb-6 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs text-amber-100">現在はデモ分析のアイデアです。Adaption Responses APIにはまだ接続していません。</p>
+      )}
       <div className="grid gap-5 lg:grid-cols-2">
-        {result.ideas.map((idea, i) => {
-          const related = (idea.relatedDiscoveryIds ?? [])
-            .map((id) => result.discoveries.find((d) => d.id === id))
-            .filter((d): d is NonNullable<typeof d> => Boolean(d));
-          const evidenceTitles = related.flatMap((d) =>
-            d.evidenceExperienceIds
-              .map((eid) => experiences.find((e) => e.id === eid)?.title)
-              .filter((t): t is string => Boolean(t)),
-          );
+        {result.ideas.map((idea, index) => {
+          const ideaId = idea.id ?? `idea-${index}`;
           return (
-            <Card key={i} className="p-6 flex flex-col">
-              <span className="mb-3 inline-flex w-fit rounded-md bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-300 ring-1 ring-emerald-400/20">
-                アイデア {i + 1}
-              </span>
-              <h3 className="text-lg font-semibold text-white leading-snug">
-                {idea.title}
-              </h3>
-              <p className="mt-2.5 text-sm text-slate-300 leading-relaxed">
-                {idea.summary}
-              </p>
-
-              <div className="mt-5 space-y-4 text-sm">
-                <div>
-                  <p className="text-xs font-medium text-sky-300/80 mb-1">理由</p>
-                  <p className="text-slate-400 leading-relaxed">{idea.reason}</p>
-                </div>
-                <div>
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-300/80 mb-1">
-                    <Footprints size={13} />
-                    最初の一歩
-                  </p>
-                  <p className="rounded-xl bg-emerald-400/5 ring-1 ring-emerald-400/15 px-4 py-3 text-slate-200 leading-relaxed">
-                    {idea.firstStep}
-                  </p>
-                </div>
-                {related.length > 0 && (
-                  <div>
-                    <p className="text-xs font-medium text-slate-400 mb-1.5">
-                      関連する発見
-                    </p>
-                    <ul className="space-y-1.5">
-                      {related.map((d) => (
-                        <li
-                          key={d.id ?? d.title}
-                          className="text-xs text-slate-300 leading-relaxed"
-                        >
-                          <span className="text-slate-500 mr-1.5">→</span>
-                          {d.title}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {evidenceTitles.length > 0 && (
-                  <div>
-                    <p className="text-xs font-medium text-slate-400 mb-1.5">
-                      根拠となった経験
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {Array.from(new Set(evidenceTitles)).map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-200 ring-1 ring-sky-400/20"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+            <Card key={ideaId} className="flex flex-col p-5 sm:p-6">
+              <div className="mb-3 flex flex-wrap gap-2">
+                <span className="rounded-md bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-200 ring-1 ring-emerald-300/25">
+                  {idea.direction ? DIRECTION_LABEL[idea.direction] : `アイデア ${index + 1}`}
+                </span>
+                {idea.difficulty && <span className="rounded-md bg-slate-400/10 px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-slate-300/20">難易度：{idea.difficulty}</span>}
               </div>
+              <button onClick={() => setSelectedId(ideaId)} className="text-left">
+                <h2 className="text-lg font-semibold leading-snug text-white hover:text-sky-100">{idea.title}</h2>
+              </button>
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-300">{idea.summary}</p>
+              {renderDetails(idea, index)}
+              <button onClick={() => setSelectedId(ideaId)} className="mt-4 inline-flex w-fit items-center gap-1 text-xs text-sky-300 hover:text-sky-200">詳細を開く <ArrowRight size={14} /></button>
             </Card>
           );
         })}
       </div>
+
+      {selected && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="アイデアの詳細">
+          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-white/10 bg-[#101827] p-5 shadow-2xl sm:rounded-3xl sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs text-emerald-300">{selected.direction ? DIRECTION_LABEL[selected.direction] : 'アイデア'}{selected.difficulty ? ` ・ 難易度：${selected.difficulty}` : ''}</p>
+                <h2 className="mt-1 text-xl font-semibold leading-relaxed text-white">{selected.title}</h2>
+              </div>
+              <button onClick={() => setSelectedId(null)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={18} /></button>
+            </div>
+            <p className="mt-3 text-sm leading-relaxed text-slate-300">{selected.summary}</p>
+            {renderDetails(selected, selectedIndex, true)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

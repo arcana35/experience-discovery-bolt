@@ -1,216 +1,137 @@
-import type { AnalysisResult, Experience } from '@/types/analysis';
-import PageHeader from '@/components/PageHeader';
-import Card from '@/components/Card';
-import { countByCategory } from '@/lib/experienceUtils';
-import {
-  LayoutDashboard,
-  BookOpen,
-  Sparkles,
-  TrendingUp,
-  ArrowRight,
-  Plus,
-  Search,
-  Layers,
-} from 'lucide-react';
+import { useState } from 'react';
+import type { AnalysisResult, Experience, ExperiencePhoto } from '@/types/analysis';
+import type { ExperienceInput } from '@/hooks/useAppData';
+import PhotoPicker from '@/components/PhotoPicker';
+import { experienceCategories, experienceTitle, formatDate } from '@/lib/experienceUtils';
+import { ArrowRight, BookOpen, Lightbulb, Plus, Save, Search, Sparkles, TrendingUp } from 'lucide-react';
 
 interface DashboardProps {
   experiences: Experience[];
   result: AnalysisResult | null;
+  analyzedCount: number;
+  onAdd: (input: ExperienceInput) => boolean;
+  onLoadSamples: () => boolean;
   onGoExperience: () => void;
+  onGoLibrary: () => void;
   onGoAnalysis: () => void;
   onGoIdeas: () => void;
 }
 
-export default function Dashboard({
-  experiences,
-  result,
-  onGoExperience,
-  onGoAnalysis,
-  onGoIdeas,
-}: DashboardProps) {
-  const categories = countByCategory(experiences);
-  const topCategories = Object.entries(categories)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3);
-  const latestIdea = result?.ideas[0];
+export default function Dashboard(props: DashboardProps) {
+  const { experiences, result, analyzedCount } = props;
+  const [body, setBody] = useState('');
+  const [photo, setPhoto] = useState<ExperiencePhoto | undefined>();
+  const [message, setMessage] = useState('');
+  const recent = [...experiences].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4);
   const latestDiscovery = result?.discoveries[0];
+  const latestIdea = result?.ideas[0];
+
+  const saveQuick = () => {
+    if (!body.trim() && !photo) {
+      setMessage('自由記述か写真のどちらかを入れてください。');
+      return;
+    }
+    const saved = props.onAdd({
+      title: body.trim().slice(0, 36) || photo?.description?.trim().slice(0, 36) || '写真の記録',
+      body: body.trim(),
+      categories: [],
+      photo,
+      answers: {},
+      ratings: {},
+      sourceType: photo ? (body.trim() ? 'mixed' : 'photo') : 'text',
+    });
+    if (!saved) {
+      setMessage('保存容量が足りないため保存できませんでした。写真を削除するか、不要な経験を減らしてください。');
+      return;
+    }
+    setBody('');
+    setPhoto(undefined);
+    setMessage('経験を保存しました。あとから経験一覧で詳しく編集できます。');
+  };
 
   return (
-    <div>
-      <PageHeader
-        icon={<LayoutDashboard size={20} />}
-        title="2026 — Experience Discovery AI"
-        subtitle="入力した経験同士の共通点や意外なつながりをAIが発見し、新しい挑戦のアイデアを提案します。性格診断ではなく、経験の見方が変わることを目的にしています。"
-      />
+    <div className="relative">
+      <div className="pointer-events-none absolute -top-24 left-1/3 h-80 w-80 rounded-full bg-violet-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute right-0 top-72 h-72 w-72 rounded-full bg-cyan-400/10 blur-3xl" />
+      <section className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#101b36] via-[#0d1730] to-[#160f2d] px-5 py-8 shadow-2xl shadow-black/20 sm:px-8 sm:py-10 lg:px-12">
+        <div className="pointer-events-none absolute inset-0 opacity-50 [background-image:radial-gradient(circle_at_20%_20%,rgba(125,211,252,.18),transparent_28%),radial-gradient(circle_at_82%_12%,rgba(192,132,252,.16),transparent_30%),radial-gradient(circle_at_70%_88%,rgba(34,211,238,.12),transparent_34%)]" />
+        <div className="relative mx-auto max-w-4xl text-center">
+          <p className="text-xs font-medium tracking-[0.24em] text-sky-300/80">2026 — EXPERIENCE DISCOVERY AI</p>
+          <h1 className="mt-3 text-3xl font-semibold leading-tight text-white sm:text-5xl">
+            あなたの経験には、<br className="hidden sm:block" />まだ気づいていないつながりがある。
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
+            小さな経験を置いていくと、共通点や意外な関連性が見えてきます。性格診断ではなく、経験の見方を変えるための探索です。
+          </p>
+          <div className="mt-8 rounded-3xl border border-white/10 bg-[#081225]/80 p-4 text-left shadow-xl backdrop-blur sm:p-5">
+            <label htmlFor="quick-experience" className="text-base font-medium text-white">2026年、どんな経験があった？</label>
+            <textarea
+              id="quick-experience"
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              rows={5}
+              placeholder="思いつくまま書いてください。短い一文でも大丈夫です。"
+              className="mt-3 min-h-36 w-full resize-y rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-base leading-relaxed text-white placeholder:text-slate-500 focus:border-sky-300/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+            />
+            <div className="mt-4"><PhotoPicker photo={photo} onChange={setPhoto} compact /></div>
+            {message && <p className="mt-3 rounded-xl bg-white/5 px-3 py-2 text-xs text-slate-300">{message}</p>}
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <button onClick={saveQuick} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"><Save size={16} /> その場で保存</button>
+              <button onClick={props.onGoExperience} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-100 ring-1 ring-white/10 transition hover:bg-white/10"><Plus size={16} /> 詳しく記録する</button>
+              <button onClick={() => props.onLoadSamples() && setMessage('サンプル経験を入れました。発見するボタンから試せます。')} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 transition hover:bg-violet-400/20"><Sparkles size={16} /> サンプルで試す</button>
+            </div>
+          </div>
+          <div className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-slate-400">
+            <span>経験 {experiences.length}件</span><span>分析済み {analyzedCount}件</span>
+            <span>発見 {result?.discoveries.length ?? 0}件</span><span>アイデア {result?.ideas.length ?? 0}件</span>
+          </div>
+        </div>
+      </section>
 
-      {/* Stats */}
-      <div className="grid gap-4 sm:grid-cols-3 mb-6">
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-sky-400/10 p-2.5 text-sky-300 ring-1 ring-sky-400/20">
-              <BookOpen size={18} />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">登録した経験</p>
-              <p className="text-2xl font-semibold text-white">
-                {experiences.length}
-                <span className="text-sm font-normal text-slate-500 ml-1">件</span>
-              </p>
-            </div>
+      <section className="relative mt-6 grid gap-5 xl:grid-cols-[1.25fr_1fr_1fr]">
+        <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-sm font-medium text-white"><BookOpen size={16} className="text-sky-300" /> 最近の経験</h2>
+            <button onClick={props.onGoLibrary} className="inline-flex items-center gap-1 text-xs text-sky-300 hover:text-sky-200">一覧を見る <ArrowRight size={14} /></button>
           </div>
-        </Card>
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-emerald-400/10 p-2.5 text-emerald-300 ring-1 ring-emerald-400/20">
-              <Layers size={18} />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">発見した傾向</p>
-              <p className="text-2xl font-semibold text-white">
-                {result ? result.discoveries.length : 0}
-                <span className="text-sm font-normal text-slate-500 ml-1">件</span>
-              </p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-5">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-amber-400/10 p-2.5 text-amber-300 ring-1 ring-amber-400/20">
-              <Sparkles size={18} />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400">分析状況</p>
-              <p className="text-sm font-medium text-white mt-1.5">
-                {result
-                  ? `完了 (${result.source === 'mock' ? 'モック' : 'API'})`
-                  : experiences.length > 0
-                    ? '未分析'
-                    : '経験が必要'}
-              </p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* Latest discovery */}
-        <Card className="p-6 flex flex-col">
-          <div className="flex items-center gap-2 mb-4">
-            <TrendingUp size={16} className="text-sky-300" />
-            <h2 className="text-sm font-medium text-slate-200">最新の発見</h2>
-          </div>
-          {latestDiscovery ? (
-            <>
-              <h3 className="font-medium text-white text-sm leading-relaxed">
-                {latestDiscovery.title}
-              </h3>
-              <p className="mt-2 text-sm text-slate-400 leading-relaxed flex-1">
-                {latestDiscovery.description}
-              </p>
-              <button
-                onClick={onGoAnalysis}
-                className="mt-4 inline-flex w-fit items-center gap-1.5 text-sm text-sky-300 hover:text-sky-200 transition-colors"
-              >
-                すべての発見を見る
-                <ArrowRight size={15} />
-              </button>
-            </>
-          ) : (
-            <p className="text-sm text-slate-500 flex-1">
-              まだ分析されていません。経験を登録して分析を実行すると、ここに表示されます。
-            </p>
-          )}
-        </Card>
-
-        {/* Latest idea */}
-        <Card className="p-6 flex flex-col">
-          <div className="flex items-center gap-2 mb-4">
-            <Sparkles size={16} className="text-emerald-300" />
-            <h2 className="text-sm font-medium text-slate-200">最新アイデア</h2>
-          </div>
-          {latestIdea ? (
-            <>
-              <h3 className="font-medium text-white text-sm leading-relaxed">
-                {latestIdea.title}
-              </h3>
-              <p className="mt-2 text-sm text-slate-400 leading-relaxed flex-1">
-                {latestIdea.summary}
-              </p>
-              <button
-                onClick={onGoIdeas}
-                className="mt-4 inline-flex w-fit items-center gap-1.5 text-sm text-emerald-300 hover:text-emerald-200 transition-colors"
-              >
-                すべてのアイデアを見る
-                <ArrowRight size={15} />
-              </button>
-            </>
-          ) : (
-            <p className="text-sm text-slate-500 flex-1">
-              分析が完了すると、2026年の新しい挑戦のアイデアがここに表示されます。
-            </p>
-          )}
-        </Card>
-      </div>
-
-      {/* Categories + CTA */}
-      <div className="grid gap-5 lg:grid-cols-2 mt-5">
-        <Card className="p-6">
-          <h2 className="text-sm font-medium text-slate-200 mb-4">
-            経験のカテゴリ分布
-          </h2>
-          {topCategories.length > 0 ? (
-            <div className="space-y-3">
-              {topCategories.map(([cat, count]) => (
-                <div key={cat} className="flex items-center gap-3">
-                  <span className="w-20 shrink-0 text-xs text-slate-400 truncate">
-                    {cat}
-                  </span>
-                  <div className="flex-1 h-2 rounded-full bg-white/5 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-400 transition-all duration-500"
-                      style={{
-                        width: `${(count / experiences.length) * 100}%`,
-                      }}
-                    />
+          {recent.length ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {recent.map((experience) => (
+                <button key={experience.id} onClick={props.onGoLibrary} className="overflow-hidden rounded-2xl border border-white/5 bg-[#0d1730] text-left transition hover:border-sky-300/30">
+                  {experience.photo && <img src={experience.photo.dataUrl} alt="" className="h-28 w-full object-cover" />}
+                  <div className="p-4">
+                    <p className="line-clamp-2 text-sm font-medium leading-relaxed text-white">{experienceTitle(experience)}</p>
+                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-400">{experience.body || experience.photo?.description || '写真の記録'}</p>
+                    <p className="mt-3 text-[11px] text-slate-500">{formatDate(experience.date)}{experienceCategories(experience).length > 0 && ` ・ ${experienceCategories(experience).join('、')}`}</p>
                   </div>
-                  <span className="w-6 text-right text-xs text-slate-500">
-                    {count}
-                  </span>
-                </div>
+                </button>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-slate-500">
-              経験を登録すると、ここに分布が表示されます。
-            </p>
+            <p className="rounded-2xl border border-dashed border-white/10 p-6 text-sm leading-relaxed text-slate-500">まだ経験がありません。上の欄に一文だけ書くか、サンプルで試してください。</p>
           )}
-        </Card>
+        </article>
 
-        <Card className="p-6 flex flex-col justify-center">
-          <h2 className="text-sm font-medium text-slate-200 mb-2">
-            はじめての方へ
-          </h2>
-          <p className="text-sm text-slate-400 leading-relaxed mb-5">
-            サンプル経験をワンクリックで投入して、すぐにデモを体験できます。
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <button
-              onClick={onGoExperience}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-sky-500/20 hover:bg-sky-400 transition-colors"
-            >
-              <Plus size={16} />
-              経験を入力
-            </button>
-            <button
-              onClick={onGoAnalysis}
-              className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 ring-1 ring-white/10 hover:bg-white/10 transition-colors"
-            >
-              <Search size={16} />
-              分析を開始
-            </button>
-          </div>
-        </Card>
-      </div>
+        <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-white"><TrendingUp size={16} className="text-cyan-300" /> 発見した傾向</h2>
+          {latestDiscovery ? (
+            <><h3 className="mt-4 text-base font-medium leading-relaxed text-white">{latestDiscovery.title}</h3><p className="mt-2 text-sm leading-relaxed text-slate-400">{latestDiscovery.description}</p></>
+          ) : (
+            <p className="mt-4 text-sm leading-relaxed text-slate-500">経験を集めて分析すると、共通点や意外なつながりがここに現れます。</p>
+          )}
+          <button onClick={props.onGoAnalysis} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-cyan-400/10 px-4 py-2.5 text-sm text-cyan-100 ring-1 ring-cyan-300/25 transition hover:bg-cyan-400/20"><Search size={16} /> 発見する</button>
+        </article>
+
+        <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-white"><Lightbulb size={16} className="text-amber-300" /> 最新アイデア</h2>
+          {latestIdea ? (
+            <><h3 className="mt-4 text-base font-medium leading-relaxed text-white">{latestIdea.title}</h3><p className="mt-2 text-sm leading-relaxed text-slate-400">{latestIdea.summary}</p><p className="mt-4 rounded-xl bg-amber-400/5 px-3 py-2 text-xs leading-relaxed text-amber-100 ring-1 ring-amber-300/15">次に試せる行動：{latestIdea.firstStep}</p></>
+          ) : (
+            <p className="mt-4 text-sm leading-relaxed text-slate-500">分析が終わると、経験をつなげた新しい挑戦の案が表示されます。</p>
+          )}
+          <button onClick={props.onGoIdeas} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-amber-400/10 px-4 py-2.5 text-sm text-amber-100 ring-1 ring-amber-300/25 transition hover:bg-amber-400/20">アイデアを見る <ArrowRight size={16} /></button>
+        </article>
+      </section>
     </div>
   );
 }
