@@ -19,6 +19,7 @@ import {
   Menu,
   Network,
   PenLine,
+  ScatterChart,
   Search,
   Settings as SettingsIcon,
   X,
@@ -30,25 +31,36 @@ type PageId =
   | 'library'
   | 'discoveries'
   | 'map'
+  | 'space'
   | 'ideas'
   | 'comparison'
   | 'settings';
 
-const NAV: Array<{
+type NavItem = {
   id: PageId;
   label: string;
-  description: string;
+  mobileLabel: string;
   icon: typeof Home;
-}> = [
-  { id: 'home', label: 'ホーム', description: '経験を置く入口', icon: Home },
-  { id: 'record', label: '経験を記録', description: '自由記述・写真・質問', icon: PenLine },
-  { id: 'library', label: '経験一覧', description: '検索・詳細・編集', icon: BookOpen },
-  { id: 'discoveries', label: '発見', description: '根拠付きの仮説', icon: Search },
-  { id: 'map', label: 'つながりマップ', description: '関係を見渡す', icon: Network },
-  { id: 'ideas', label: 'アイデア', description: '次の一歩を選ぶ', icon: Lightbulb },
-  { id: 'comparison', label: '改善比較', description: '初期出力と改善後', icon: Columns2 },
-  { id: 'settings', label: '設定', description: '保存とプライバシー', icon: SettingsIcon },
+};
+
+// 主導線は「記録する → 発見する → 意味空間で見る → アイデアを選ぶ」に絞る。
+const NAV: NavItem[] = [
+  { id: 'home', label: 'ホーム', mobileLabel: 'ホーム', icon: Home },
+  { id: 'record', label: '経験を記録', mobileLabel: '記録', icon: PenLine },
+  { id: 'discoveries', label: '発見', mobileLabel: '発見', icon: Search },
+  { id: 'space', label: '意味空間', mobileLabel: '意味空間', icon: ScatterChart },
+  { id: 'ideas', label: 'アイデア', mobileLabel: 'アイデア', icon: Lightbulb },
+  { id: 'library', label: '経験一覧', mobileLabel: '一覧', icon: BookOpen },
 ];
+
+// 関係図・比較・設定は開発／管理寄りとして主導線から外し、下部へ小さく置く。
+const SECONDARY_NAV: NavItem[] = [
+  { id: 'map', label: 'つながりマップ', mobileLabel: 'マップ', icon: Network },
+  { id: 'comparison', label: '改善比較', mobileLabel: '比較', icon: Columns2 },
+  { id: 'settings', label: '設定', mobileLabel: '設定', icon: SettingsIcon },
+];
+
+const ALL_NAV = [...NAV, ...SECONDARY_NAV];
 
 export default function App() {
   const [page, setPage] = useState<PageId>('home');
@@ -82,7 +94,7 @@ export default function App() {
         </span>
       </button>
 
-      <nav className="mt-8 space-y-1.5" aria-label="主な画面">
+      <nav className="mt-7 space-y-1" aria-label="主な画面">
         {NAV.map((item) => {
           const selected = page === item.id;
           return (
@@ -90,36 +102,43 @@ export default function App() {
               key={item.id}
               onClick={() => go(item.id)}
               aria-current={selected ? 'page' : undefined}
-              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                 selected
-                  ? 'bg-sky-400/12 text-white ring-1 ring-sky-300/30 shadow-[0_0_24px_rgba(56,189,248,.12)]'
+                  ? 'bg-sky-400/12 font-medium text-white ring-1 ring-sky-300/30'
                   : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              <item.icon size={18} className={selected ? 'text-sky-300' : 'text-slate-500'} />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium leading-tight">{item.label}</span>
-                <span className="mt-0.5 block truncate text-[11px] leading-tight text-slate-500">{item.description}</span>
-              </span>
+              <item.icon size={17} className={selected ? 'text-sky-300' : 'text-slate-500'} />
+              {item.label}
             </button>
           );
         })}
       </nav>
 
-      <div className="mt-auto rounded-2xl border border-white/5 bg-white/[0.03] p-4">
-        <p className="text-xs font-medium text-slate-200">経験 {data.experiences.length}件</p>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-          {analysisResult
-            ? `発見 ${analysisResult.discoveries.length}件・アイデア ${analysisResult.ideas.length}件`
-            : '分析すると発見とアイデアが現れます。'}
-        </p>
-        <p className={`mt-3 text-[11px] leading-relaxed ${analysisResult?.source === 'api' ? 'text-emerald-200/90' : 'text-amber-200/80'}`}>
-          {analysisResult?.source === 'api'
-            ? 'Adaption接続済み'
-            : isAdaptionAnalysisConfigured
-              ? 'Adaption接続設定済み'
-              : '現在はデモ分析です。'}
-        </p>
+      <nav className="mt-6 space-y-0.5 border-t border-white/5 pt-4" aria-label="その他の画面">
+        {SECONDARY_NAV.map((item) => {
+          const selected = page === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => go(item.id)}
+              aria-current={selected ? 'page' : undefined}
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs transition ${
+                selected ? 'bg-white/8 font-medium text-white' : 'text-slate-500 hover:bg-white/5 hover:text-slate-200'
+              }`}
+            >
+              <item.icon size={14} />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="mt-auto flex items-center justify-between gap-2 px-2 pt-5 text-[11px] text-slate-500">
+        <span>経験 {data.experiences.length}件</span>
+        <span className={`rounded-full px-2 py-0.5 ring-1 ${analysisResult?.source === 'api' ? 'bg-emerald-400/10 text-emerald-200 ring-emerald-300/25' : 'bg-amber-400/10 text-amber-200/90 ring-amber-300/20'}`}>
+          {analysisResult?.source === 'api' ? 'Adaption' : isAdaptionAnalysisConfigured ? 'Adaption設定済み' : 'デモ分析'}
+        </span>
       </div>
     </div>
   );
@@ -139,7 +158,7 @@ export default function App() {
         <div className="flex h-14 items-center justify-between px-4">
           <button onClick={() => go('home')} className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-300 to-violet-400 text-xs font-bold text-[#081225]">26</span>
-            <span className="text-sm font-semibold text-white">{NAV.find((item) => item.id === page)?.label}</span>
+            <span className="text-sm font-semibold text-white">{ALL_NAV.find((item) => item.id === page)?.label}</span>
           </button>
           <button
             onClick={() => setMobileMenuOpen((value) => !value)}
@@ -217,11 +236,14 @@ export default function App() {
               onLoadSamples={data.loadSamples}
             />
           )}
-          {page === 'map' && (
+          {(page === 'map' || page === 'space') && (
             <ConnectionMap
+              mode={page === 'space' ? 'space' : 'map'}
               experiences={data.experiences}
               result={analysisResult}
               onGoAnalysis={() => go('discoveries')}
+              onGoMap={() => go('map')}
+              onGoSpace={() => go('space')}
             />
           )}
           {page === 'ideas' && (
@@ -251,12 +273,12 @@ export default function App() {
         </main>
 
         <footer className="relative hidden border-t border-white/5 py-6 text-center lg:block">
-          <p className="text-xs text-slate-600">{analysisResult?.source === 'api' ? '2026 — Experience Discovery AI（Adaption接続済み）' : '2026 — Experience Discovery AI（ハッカソン試作品・デモ分析）'}</p>
+          <p className="text-xs text-slate-600">{analysisResult?.source === 'api' ? '2026 — Experience Discovery AI' : '2026 — Experience Discovery AI'}</p>
         </footer>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 bg-[#081225]/95 px-1 py-1.5 backdrop-blur-lg lg:hidden" aria-label="スマートフォン用ナビ">
-        {NAV.slice(0, 5).map((item) => (
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#081225]/95 px-1 py-1.5 backdrop-blur-lg lg:hidden" aria-label="スマートフォン用ナビ">
+        {NAV.map((item) => (
           <button
             key={item.id}
             onClick={() => go(item.id)}
@@ -264,7 +286,7 @@ export default function App() {
             className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] transition ${page === item.id ? 'bg-sky-400/15 text-sky-100' : 'text-slate-500'}`}
           >
             <item.icon size={17} />
-            {item.label.replace('つながりマップ', 'マップ')}
+            {item.mobileLabel}
           </button>
         ))}
       </nav>
