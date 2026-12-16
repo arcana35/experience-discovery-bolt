@@ -13,6 +13,8 @@ const FEEDBACK_KEY = 'eda2026:discovery-feedback';
 const IDEA_STATE_KEY = 'eda2026:idea-state';
 const IDEA_FEEDBACK_KEY = 'eda2026:idea-feedback';
 const YES_NO_SIGNAL_KEY = 'eda2026:yesno-signals';
+const YES_NO_ANSWERED_KEY = 'eda2026:yesno-answered';
+const CHOICE_RECENT_KEY = 'eda2026:choice-recent-prompts';
 
 export interface IdeaState {
   saved: boolean;
@@ -140,9 +142,43 @@ export function saveYesNoSignals(value: YesNoSignal[]): boolean {
   return writeJson(YES_NO_SIGNAL_KEY, value.slice(-100));
 }
 
+export interface YesNoAnsweredRecord {
+  answer: 'yes' | 'no' | 'unknown';
+  answeredAt: string;
+}
+
+export interface YesNoAnsweredState {
+  /** 既存データからの移行を済ませたか（リセット後に再移行しないため） */
+  migrated: boolean;
+  answers: Record<string, YesNoAnsweredRecord>;
+}
+
+/** 回答済みYes/No質問。未保存ならnull（初回に既存データから移行する）。 */
+export function loadYesNoAnswered(): YesNoAnsweredState | null {
+  const value = readJson<YesNoAnsweredState | null>(YES_NO_ANSWERED_KEY, null);
+  if (!value || typeof value !== 'object' || typeof value.answers !== 'object' || value.answers === null) {
+    return null;
+  }
+  return { migrated: Boolean(value.migrated), answers: value.answers };
+}
+
+export function saveYesNoAnswered(value: YesNoAnsweredState): boolean {
+  return writeJson(YES_NO_ANSWERED_KEY, value);
+}
+
+/** 直近に出した選択式質問ID（同じ質問の連続回避用）。古い順。 */
+export function loadChoiceRecentPromptIds(): string[] {
+  const value = readJson<string[]>(CHOICE_RECENT_KEY, []);
+  return Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [];
+}
+
+export function saveChoiceRecentPromptIds(value: string[]): boolean {
+  return writeJson(CHOICE_RECENT_KEY, value.slice(-12));
+}
+
 export function clearAllData(): void {
   try {
-    [EXPERIENCES_KEY, ANALYSIS_KEY, FEEDBACK_KEY, IDEA_STATE_KEY, IDEA_FEEDBACK_KEY, YES_NO_SIGNAL_KEY].forEach(
+    [EXPERIENCES_KEY, ANALYSIS_KEY, FEEDBACK_KEY, IDEA_STATE_KEY, IDEA_FEEDBACK_KEY, YES_NO_SIGNAL_KEY, YES_NO_ANSWERED_KEY, CHOICE_RECENT_KEY].forEach(
       (key) => localStorage.removeItem(key),
     );
   } catch {
