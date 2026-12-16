@@ -5,7 +5,9 @@ import type {
   Discovery,
   Experience,
   Idea,
+  IdeaPreferenceProfile,
 } from '@/types/analysis';
+import { applyPreferencesToIdeas } from '@/lib/ideaPreferences';
 import { experienceText, experienceTitle } from '@/lib/experienceUtils';
 import {
   attachSignalsToDiscoveries,
@@ -37,6 +39,7 @@ function confidence(evidenceCount: number): Discovery['confidence'] {
 export function buildMockAnalysis(
   experiences: Experience[],
   preparedSignals?: AnalysisSignals,
+  preferenceProfile?: IdeaPreferenceProfile,
 ): AnalysisResult {
   const analyzedAt = new Date().toISOString();
   const signals = preparedSignals ?? buildAnalysisSignals(experiences);
@@ -224,7 +227,9 @@ export function buildMockAnalysis(
 
   return {
     discoveries: attachSignalsToDiscoveries(discoveries, experiences, signals),
-    ideas,
+    ideas: preferenceProfile
+      ? applyPreferencesToIdeas(ideas, preferenceProfile)
+      : ideas,
     analyzedAt,
     source: 'mock',
     inputExperienceIds: experiences.map((experience) => experience.id),
