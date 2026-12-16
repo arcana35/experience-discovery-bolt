@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Experience } from '@/types/analysis';
 import PageHeader from '@/components/PageHeader';
 import {
@@ -57,6 +57,15 @@ export default function ExperienceLibrary(props: Props) {
   }, [analysisFilter, category, keyword, props.analyzedIds, props.experiences, sort]);
 
   const selected = props.experiences.find((experience) => experience.id === selectedId) ?? null;
+  const hasFilters = Boolean(keyword || category || analysisFilter !== 'all');
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedId]);
   const selectClass =
     'rounded-xl border border-white/10 bg-[#101827] px-3 py-2.5 text-sm text-slate-200 focus:border-sky-400/60 focus:outline-none';
 
@@ -93,7 +102,17 @@ export default function ExperienceLibrary(props: Props) {
         </select>
       </div>
 
-      <p className="mb-4 text-xs text-slate-500">{filtered.length}件を表示しています</p>
+      <p className="mb-4 flex flex-wrap items-center gap-3 text-xs text-slate-500" aria-live="polite">
+        {filtered.length}件を表示しています
+        {hasFilters && (
+          <button
+            onClick={() => { setKeyword(''); setCategory(''); setAnalysisFilter('all'); }}
+            className="font-medium text-sky-300 underline underline-offset-4 hover:text-sky-200"
+          >
+            絞り込みを解除
+          </button>
+        )}
+      </p>
 
       {filtered.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
@@ -159,7 +178,7 @@ export default function ExperienceLibrary(props: Props) {
       )}
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="経験の詳細">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="経験の詳細" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
           <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-white/10 bg-[#101827] shadow-2xl sm:rounded-3xl">
             {selected.photo && <img src={selected.photo.dataUrl} alt={selected.photo.description || '経験の写真'} className="max-h-80 w-full object-cover" />}
             <div className="p-5 sm:p-7">

@@ -69,10 +69,13 @@ export default function ExperienceInput(props: Props) {
         }
       />
       {message && (
-        <p className="mb-5 rounded-xl border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-100">
+        <p className="mb-5 rounded-xl border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-100" aria-live="polite">
           {message}
           <button onClick={props.onGoLibrary} className="ml-3 underline underline-offset-4">
             経験一覧を見る
+          </button>
+          <button onClick={props.onNext} className="ml-3 font-medium underline underline-offset-4">
+            発見へ進む
           </button>
         </p>
       )}

@@ -10,8 +10,10 @@ interface DashboardProps {
   experiences: Experience[];
   result: AnalysisResult | null;
   analyzedCount: number;
+  staleExperienceCount: number;
   onAdd: (input: ExperienceInput) => boolean;
   onLoadSamples: () => boolean;
+  onLoadSamplesAndAnalyze: () => Promise<boolean>;
   onGoExperience: (mode?: RecordMode) => void;
   onGoLibrary: () => void;
   onGoAnalysis: () => void;
@@ -23,6 +25,7 @@ export default function Dashboard(props: DashboardProps) {
   const [body, setBody] = useState('');
   const [photo, setPhoto] = useState<ExperiencePhoto | undefined>();
   const [message, setMessage] = useState('');
+  const [justSaved, setJustSaved] = useState(false);
   const recent = [...experiences]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 3);
@@ -31,6 +34,7 @@ export default function Dashboard(props: DashboardProps) {
 
   const saveQuick = () => {
     if (!body.trim() && !photo) {
+      setJustSaved(false);
       setMessage('一文か写真を入れてください。');
       return;
     }
@@ -44,11 +48,13 @@ export default function Dashboard(props: DashboardProps) {
       sourceType: photo ? (body.trim() ? 'mixed' : 'photo') : 'text',
     });
     if (!saved) {
+      setJustSaved(false);
       setMessage('保存容量が足りませんでした。');
       return;
     }
     setBody('');
     setPhoto(undefined);
+    setJustSaved(true);
     setMessage('保存しました。');
   };
 
@@ -70,6 +76,9 @@ export default function Dashboard(props: DashboardProps) {
             id="quick-experience"
             value={body}
             onChange={(event) => setBody(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') saveQuick();
+            }}
             rows={3}
             placeholder="短い一文で大丈夫です。"
             className="mt-3 min-h-24 w-full resize-y rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-base leading-relaxed text-white placeholder:text-slate-500 focus:border-sky-300/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
@@ -77,7 +86,16 @@ export default function Dashboard(props: DashboardProps) {
           <div className="mt-3">
             <PhotoPicker photo={photo} onChange={setPhoto} compact />
           </div>
-          {message && <p className="mt-3 text-xs text-slate-300">{message}</p>}
+          {message && (
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-300" aria-live="polite">
+              {message}
+              {justSaved && (
+                <button onClick={props.onGoAnalysis} className="font-medium text-sky-300 underline underline-offset-4 hover:text-sky-200">
+                  発見へ進む
+                </button>
+              )}
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <button
               onClick={saveQuick}
@@ -99,12 +117,14 @@ export default function Dashboard(props: DashboardProps) {
             </div>
             <button
               onClick={() => {
-                if (props.onLoadSamples()) props.onGoAnalysis();
-                else setMessage('保存容量が足りませんでした。');
+                props.onGoAnalysis();
+                void props.onLoadSamplesAndAnalyze().then((ok) => {
+                  if (!ok) setMessage('保存容量が足りませんでした。');
+                });
               }}
               className="ml-auto inline-flex items-center gap-1.5 text-xs text-violet-200/80 transition hover:text-violet-100"
             >
-              <Sparkles size={13} /> サンプルで試す
+              <Sparkles size={13} /> サンプルで分析まで試す
             </button>
           </div>
         </div>
@@ -112,6 +132,14 @@ export default function Dashboard(props: DashboardProps) {
         <p className="mt-4 text-xs text-slate-500">
           経験 {experiences.length}件
           {result && ` ・ 発見 ${result.discoveries.length}件 ・ アイデア ${result.ideas.length}件`}
+          {result && props.staleExperienceCount > 0 && (
+            <>
+              {' ・ '}
+              <button onClick={props.onGoAnalysis} className="font-medium text-amber-200 underline underline-offset-4 hover:text-amber-100">
+                未反映の変更{props.staleExperienceCount}件
+              </button>
+            </>
+          )}
         </p>
       </section>
 

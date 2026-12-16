@@ -14,12 +14,14 @@ interface Props {
   experiences: Experience[];
   analysis: AnalysisState;
   feedback: Record<string, DiscoveryFeedback>;
+  staleExperienceCount: number;
   onRun: () => void;
   onCancel: () => void;
   onFeedback: (discoveryId: string, feedback: DiscoveryFeedback) => void;
   onGoIdeas: () => void;
   onGoExperience: () => void;
   onLoadSamples: () => boolean;
+  onLoadSamplesAndAnalyze: () => Promise<boolean>;
 }
 
 const KIND_STYLE: Record<string, string> = {
@@ -95,6 +97,15 @@ export default function Analysis(props: Props) {
         </span>
       </div>
 
+      {result && props.staleExperienceCount > 0 && props.analysis.status !== 'loading' && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-100" aria-live="polite">
+          <span>分析後に変わった経験が{props.staleExperienceCount}件あります。今の発見にはまだ反映されていません。</span>
+          <button onClick={props.onRun} className="ml-auto rounded-lg bg-amber-400/15 px-3 py-1.5 text-xs font-medium ring-1 ring-amber-300/30 hover:bg-amber-400/25">
+            再分析する
+          </button>
+        </div>
+      )}
+
       {props.experiences.length > 0 && (
         <SignalOverview experiences={props.experiences} signals={signals} />
       )}
@@ -103,8 +114,8 @@ export default function Analysis(props: Props) {
         <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
           <p className="text-sm text-slate-400">まず経験を記録してください。</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-            <button onClick={props.onLoadSamples} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 hover:bg-violet-400/20">
-              <Sparkles size={16} /> サンプル6件を入れる
+            <button onClick={() => void props.onLoadSamplesAndAnalyze()} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 hover:bg-violet-400/20">
+              <Sparkles size={16} /> サンプル6件で分析する
             </button>
             <button onClick={props.onGoExperience} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
               経験を記録する <ArrowRight size={16} />

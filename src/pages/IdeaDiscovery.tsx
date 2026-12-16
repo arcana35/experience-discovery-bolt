@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   AnalysisResult,
   Experience,
@@ -59,6 +59,15 @@ const REASONS = Object.entries(IDEA_FEEDBACK_REASON_LABEL) as Array<
 export default function IdeaDiscovery(props: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const result = props.result;
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedId]);
 
   if (!result || result.ideas.length === 0) {
     return (
@@ -315,7 +324,7 @@ export default function IdeaDiscovery(props: Props) {
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="アイデアの詳細">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="アイデアの詳細" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
           <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-white/10 bg-[#101827] p-5 shadow-2xl sm:rounded-3xl sm:p-7">
             <div className="flex items-start justify-between gap-4">
               <div>
