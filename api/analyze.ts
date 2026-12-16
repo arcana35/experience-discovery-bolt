@@ -231,11 +231,21 @@ export function sanitizeIdeaPreferences(value: unknown): JsonRecord | undefined 
   };
 }
 
+export function sanitizeDiscoveryFeedback(value: unknown): JsonRecord | undefined {
+  if (!isRecord(value)) return undefined;
+  const fits = cleanStringArray(value.fits, 6, 200);
+  const slightlyOff = cleanStringArray(value.slightlyOff, 6, 200);
+  const doesNotFit = cleanStringArray(value.doesNotFit, 6, 200);
+  if (fits.length + slightlyOff.length + doesNotFit.length === 0) return undefined;
+  return { fits, slightlyOff, doesNotFit };
+}
+
 export function buildAdaptionRequest(
   experiences: SanitizedExperience[],
   signals: JsonRecord | undefined,
   model: string,
   ideaPreferences?: JsonRecord,
+  discoveryFeedback?: JsonRecord,
 ): JsonRecord {
   const instructions = [
     'あなたは、ユーザーの経験記録から「自分でも気づいていない可能性」を根拠付きの仮説として発見する分析者です。',
@@ -245,6 +255,7 @@ export function buildAdaptionRequest(
     '根拠が弱い場合はconfidenceを「低」にし、uncertaintyに何がまだ分からないかを書いてください。',
     'アイデアは小さく始められるものにし、根拠経験と最初の一歩を示してください。実行を強制する表現は避けてください。',
     'ideaPreferencesがある場合は、最近の好みとしてアイデアの方向・難易度・最初の一歩の調整にだけ使ってください。性格・能力の判定には使わないでください。難しすぎる／時間がかかるという反応があれば、最初の一歩を小さくしてください。',
+    'discoveryFeedbackがある場合は、前回発見への本人の反応です。doesNotFitの仮説はそのまま繰り返さず、別の切り口か、より弱い仮説として扱ってください。fitsは深める材料にしてよいですが、断定には使わないでください。',
     '出力はJSONオブジェクトだけにしてください。Markdownや説明文を付けないでください。',
     'JSON形式: {"discoveries":[{"title":string,"description":string,"reason":string,"evidenceExperienceIds":string[],"counterEvidenceExperienceIds":string[],"confidence":"高"|"中"|"低","kind":"interest"|"behavior"|"motivation"|"growth"|"hidden"|"contradiction","uncertainty":string}],"ideas":[{"title":string,"summary":string,"reason":string,"firstStep":string,"direction":"practical"|"exploratory"|"unexpected","difficulty":"易しい"|"普通"|"難しい","evidenceExperienceIds":string[],"featureLabels":string[],"relatedDiscoveryIndexes":number[]}]}',
     'discoveriesは最大6件、ideasは最大6件。relatedDiscoveryIndexesはdiscoveries配列の0始まりindexです。',
@@ -254,6 +265,7 @@ export function buildAdaptionRequest(
     experiences,
     signals: signals ?? null,
     ideaPreferences: ideaPreferences ?? null,
+    discoveryFeedback: discoveryFeedback ?? null,
     note: 'photoDescriptionは写真の説明文のみで、写真データ自体は含まれていません。',
   });
 
@@ -448,11 +460,13 @@ export default async function handler(
   let experiences: SanitizedExperience[];
   let signals: JsonRecord | undefined;
   let ideaPreferences: JsonRecord | undefined;
+  let discoveryFeedback: JsonRecord | undefined;
   try {
     const body = parseRequestBody(req.body);
     experiences = sanitizeExperiences(body.experiences);
     signals = summarizeSignals(body.signals);
     ideaPreferences = sanitizeIdeaPreferences(body.ideaPreferences);
+    discoveryFeedback = sanitizeDiscoveryFeedback(body.discoveryFeedback);
   } catch {
     res.status(400).json({ error: 'INVALID_REQUEST' });
     return;
@@ -474,7 +488,7 @@ export default async function handler(
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(buildAdaptionRequest(experiences, signals, model, ideaPreferences)),
+      body: JSON.stringify(buildAdaptionRequest(experiences, signals, model, ideaPreferences, discoveryFeedback)),
       signal: controller.signal,
     });
 
