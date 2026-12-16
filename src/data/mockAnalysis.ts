@@ -1,6 +1,7 @@
 import type {
   AdaptationComparison,
   AnalysisResult,
+  AnalysisSignals,
   Discovery,
   Experience,
   Idea,
@@ -33,9 +34,12 @@ function confidence(evidenceCount: number): Discovery['confidence'] {
   return '低';
 }
 
-export function buildMockAnalysis(experiences: Experience[]): AnalysisResult {
+export function buildMockAnalysis(
+  experiences: Experience[],
+  preparedSignals?: AnalysisSignals,
+): AnalysisResult {
   const analyzedAt = new Date().toISOString();
-  const signals = buildAnalysisSignals(experiences);
+  const signals = preparedSignals ?? buildAnalysisSignals(experiences);
   if (experiences.length === 0) {
     return {
       discoveries: [],
