@@ -11,8 +11,13 @@ import {
   YES_NO_PROMPTS,
 } from '@/lib/inputQuestions';
 import {
+  loadChoiceRecentPromptIds,
+  loadYesNoAnswered,
   loadYesNoSignals,
+  saveChoiceRecentPromptIds,
+  saveYesNoAnswered,
   saveYesNoSignals,
+  type YesNoAnsweredState,
 } from '@/services/experienceStorage';
 import { CATEGORY_OPTIONS } from '@/lib/experienceUtils';
 import { Check, Save, ThumbsUp } from 'lucide-react';
@@ -35,7 +40,7 @@ export default function InputModes({ mode, experiences, onAdd, onSaved }: Props)
   if (mode === 'choice') {
     return <ChoiceMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} />;
   }
-  return <YesNoMode onAdd={onAdd} onSaved={onSaved} />;
+  return <YesNoMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} />;
 }
 
 function CategoryPicker({
@@ -199,12 +204,28 @@ function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
 }
 
 function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
-  const questions = useMemo(() => buildChoiceQuestions(experiences), [experiences]);
-  const [questionIndex, setQuestionIndex] = useState(0);
+  const baseQuestions = useMemo(() => buildChoiceQuestions(experiences), [experiences]);
+  // 直近に出した質問を後ろへ回し、同じ質問が連続しないようにする。
+  const [recentIds, setRecentIds] = useState<string[]>(() => loadChoiceRecentPromptIds());
+  const questions = useMemo(() => {
+    const rank = (id: string) => {
+      const index = recentIds.lastIndexOf(id);
+      return index === -1 ? -1 : index;
+    };
+    return [...baseQuestions].sort((a, b) => rank(a.id) - rank(b.id));
+  }, [baseQuestions, recentIds]);
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
-  const question = questions[questionIndex % questions.length];
+  const question = questions[0];
+
+  const markShown = (id: string) => {
+    setRecentIds((current) => {
+      const next = [...current.filter((item) => item !== id), id];
+      saveChoiceRecentPromptIds(next);
+      return next;
+    });
+  };
 
   const save = () => {
     if (selected.length === 0) {
@@ -239,7 +260,7 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
     setSelected([]);
     setNote('');
     setError('');
-    setQuestionIndex((value) => value + 1);
+    markShown(question.id);
     onSaved('選択式質問の回答を経験として保存しました。次の質問を表示しています。');
   };
 
@@ -297,7 +318,7 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
           type="button"
           onClick={() => {
             setSelected([]);
-            setQuestionIndex((value) => value + 1);
+            markShown(question.id);
           }}
           className="rounded-xl bg-white/5 px-4 py-3 text-sm text-slate-300 ring-1 ring-white/10 transition hover:bg-white/10"
         >
@@ -308,12 +329,67 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
   );
 }
 
-function YesNoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
-  const [index, setIndex] = useState(0);
-  const [answeredCount, setAnsweredCount] = useState(0);
-  const prompt = YES_NO_PROMPTS[index % YES_NO_PROMPTS.length];
+/**
+ * 回答済み質問を初期化する。
+ * 保存済み状態がなければ、既存の経験（Yes保存分）と好み信号（No/分からない分）から移行する。
+ */
+function initialYesNoAnswered(experiences: Experience[]): YesNoAnsweredState {
+  const stored = loadYesNoAnswered();
+  if (stored) return stored;
+  const answers: YesNoAnsweredState['answers'] = {};
+  const promptIds = new Set(YES_NO_PROMPTS.map((prompt) => prompt.id));
+  experiences.forEach((experience) => {
+    const promptId = experience.answers?.promptId;
+    if (
+      promptId &&
+      promptIds.has(promptId) &&
+      (experience.answers?.inputMode === 'yes-no' || experience.sourceType === 'yes-no')
+    ) {
+      answers[promptId] = { answer: 'yes', answeredAt: experience.createdAt };
+    }
+  });
+  loadYesNoSignals().forEach((signal) => {
+    if (promptIds.has(signal.promptId) && !answers[signal.promptId]) {
+      answers[signal.promptId] = { answer: signal.answer, answeredAt: signal.answeredAt };
+    }
+  });
+  const migrated: YesNoAnsweredState = { migrated: true, answers };
+  saveYesNoAnswered(migrated);
+  return migrated;
+}
+
+function YesNoMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
+  const [answered, setAnswered] = useState<YesNoAnsweredState>(() =>
+    initialYesNoAnswered(experiences),
+  );
+  const remaining = YES_NO_PROMPTS.filter((prompt) => !answered.answers[prompt.id]);
+  const prompt = remaining[0];
+  const answeredCount = YES_NO_PROMPTS.length - remaining.length;
+
+  const markAnswered = (promptId: string, value: YesNoAnswer) => {
+    setAnswered((current) => {
+      const next: YesNoAnsweredState = {
+        migrated: true,
+        answers: {
+          ...current.answers,
+          [promptId]: { answer: value, answeredAt: new Date().toISOString() },
+        },
+      };
+      saveYesNoAnswered(next);
+      return next;
+    });
+  };
+
+  const reset = () => {
+    const next: YesNoAnsweredState = { migrated: true, answers: {} };
+    saveYesNoAnswered(next);
+    saveYesNoSignals([]);
+    setAnswered(next);
+    onSaved('Yes/No質問をリセットしました。最初から答えられます。');
+  };
 
   const answer = (value: YesNoAnswer) => {
+    if (!prompt) return;
     if (value === 'yes') {
       const saved = onAdd({
         title: prompt.experienceTitle,
@@ -329,11 +405,12 @@ function YesNoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
         ratings: {},
         sourceType: 'yes-no',
       });
-      onSaved(
-        saved
-          ? `「${prompt.experienceTitle}」を経験として保存しました。`
-          : '保存容量が足りないため保存できませんでした。',
-      );
+      if (!saved) {
+        // 保存できていない質問は回答済みにしない（再試行できるように）
+        onSaved('保存容量が足りないため保存できませんでした。');
+        return;
+      }
+      onSaved(`「${prompt.experienceTitle}」を経験として保存しました。`);
     } else {
       // No / 分からないは経験として断定せず、好み信号として軽く残すだけ
       const signals = loadYesNoSignals().filter(
@@ -349,17 +426,43 @@ function YesNoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
           : '分からない、で大丈夫です。経験としては記録しません。',
       );
     }
-    setAnsweredCount((count) => count + 1);
-    setIndex((value2) => value2 + 1);
+    markAnswered(prompt.id, value);
   };
+
+  if (!prompt) {
+    return (
+      <div className="space-y-5">
+        <div className="rounded-3xl border border-emerald-400/20 bg-emerald-400/5 p-6 text-center sm:p-8">
+          <p className="text-xs text-emerald-200/70">
+            {answeredCount} / {YES_NO_PROMPTS.length} 問 回答済み
+          </p>
+          <h3 className="mx-auto mt-3 max-w-xl text-xl font-medium leading-relaxed text-white">
+            Yes/No質問はすべて回答済みです
+          </h3>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-400">
+            同じ質問は繰り返し出しません。もう一度答えたい場合はリセットしてください（保存済みの経験は消えません）。
+          </p>
+          <button
+            type="button"
+            onClick={reset}
+            className="mt-6 rounded-2xl bg-white/5 px-6 py-3 text-sm text-slate-200 ring-1 ring-white/15 transition hover:bg-white/10"
+          >
+            質問をリセットする
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
       <p className="text-sm leading-relaxed text-slate-400">
-        「はい」と答えた事柄だけを、「やった／好き」という経験として保存します。「いいえ」「分からない」は経験として断定せず、好みの手がかりとして軽く残すだけです。
+        「はい」と答えた事柄だけを、「やった／好き」という経験として保存します。「いいえ」「分からない」は経験として断定せず、好みの手がかりとして軽く残すだけです。回答済みの質問は繰り返し出しません。
       </p>
       <div className="rounded-3xl border border-emerald-400/20 bg-emerald-400/5 p-6 text-center sm:p-8">
-        <p className="text-xs text-emerald-200/70">質問 {answeredCount + 1}</p>
+        <p className="text-xs text-emerald-200/70">
+          質問 {answeredCount + 1} / {YES_NO_PROMPTS.length}
+        </p>
         <h3 className="mx-auto mt-3 max-w-xl text-xl font-medium leading-relaxed text-white sm:text-2xl">
           {prompt.label}
         </h3>
@@ -375,6 +478,15 @@ function YesNoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
           </button>
         </div>
       </div>
+      {answeredCount > 0 && (
+        <button
+          type="button"
+          onClick={reset}
+          className="text-xs text-slate-500 underline-offset-4 hover:text-slate-300 hover:underline"
+        >
+          回答済みの質問をリセットする
+        </button>
+      )}
     </div>
   );
 }
