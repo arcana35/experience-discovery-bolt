@@ -6,6 +6,10 @@ import type {
   Idea,
 } from '@/types/analysis';
 import { experienceText, experienceTitle } from '@/lib/experienceUtils';
+import {
+  attachSignalsToDiscoveries,
+  buildAnalysisSignals,
+} from '@/lib/analysisSignals';
 
 /**
  * デモ用のモック分析。
@@ -31,6 +35,7 @@ function confidence(evidenceCount: number): Discovery['confidence'] {
 
 export function buildMockAnalysis(experiences: Experience[]): AnalysisResult {
   const analyzedAt = new Date().toISOString();
+  const signals = buildAnalysisSignals(experiences);
   if (experiences.length === 0) {
     return {
       discoveries: [],
@@ -38,6 +43,7 @@ export function buildMockAnalysis(experiences: Experience[]): AnalysisResult {
       analyzedAt,
       source: 'mock',
       inputExperienceIds: [],
+      signals,
     };
   }
 
@@ -213,11 +219,12 @@ export function buildMockAnalysis(experiences: Experience[]): AnalysisResult {
   ];
 
   return {
-    discoveries,
+    discoveries: attachSignalsToDiscoveries(discoveries, experiences, signals),
     ideas,
     analyzedAt,
     source: 'mock',
     inputExperienceIds: experiences.map((experience) => experience.id),
+    signals,
   };
 }
 
