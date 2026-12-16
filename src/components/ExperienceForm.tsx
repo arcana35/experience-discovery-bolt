@@ -86,9 +86,18 @@ export default function ExperienceForm({
       categories,
       category: categories[0],
       photo,
-      answers: { yesNo, choices, otherChoice: otherChoice.trim(), followUps },
+      answers: {
+        ...initial?.answers,
+        yesNo,
+        choices,
+        otherChoice: otherChoice.trim(),
+        followUps,
+        inputMode: initial?.answers?.inputMode ?? 'detailed',
+      },
       ratings,
-      sourceType: photo ? (body.trim() ? 'mixed' : 'photo') : 'text',
+      sourceType:
+        initial?.sourceType ??
+        (photo ? (body.trim() ? 'mixed' : 'photo') : 'text'),
     };
   };
 

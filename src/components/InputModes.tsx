@@ -1,0 +1,380 @@
+import { useMemo, useState } from 'react';
+import type {
+  Experience,
+  ExperiencePhoto,
+  YesNoAnswer,
+} from '@/types/analysis';
+import type { ExperienceInput } from '@/hooks/useAppData';
+import PhotoPicker from '@/components/PhotoPicker';
+import {
+  buildChoiceQuestions,
+  YES_NO_PROMPTS,
+} from '@/lib/inputQuestions';
+import {
+  loadYesNoSignals,
+  saveYesNoSignals,
+} from '@/services/experienceStorage';
+import { CATEGORY_OPTIONS } from '@/lib/experienceUtils';
+import { Check, Save, ThumbsUp } from 'lucide-react';
+import type { RecordMode } from '@/lib/recordModes';
+
+
+const inputClass =
+  'w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20';
+
+interface Props {
+  mode: RecordMode;
+  experiences: Experience[];
+  onAdd: (input: ExperienceInput) => boolean;
+  onSaved: (message: string) => void;
+}
+
+export default function InputModes({ mode, experiences, onAdd, onSaved }: Props) {
+  if (mode === 'free-text') return <FreeTextMode onAdd={onAdd} onSaved={onSaved} />;
+  if (mode === 'photo') return <PhotoMode onAdd={onAdd} onSaved={onSaved} />;
+  if (mode === 'choice') {
+    return <ChoiceMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} />;
+  }
+  return <YesNoMode onAdd={onAdd} onSaved={onSaved} />;
+}
+
+function CategoryPicker({
+  categories,
+  onChange,
+}: {
+  categories: string[];
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-xs font-medium text-slate-400">カテゴリ（任意・複数可）</p>
+      <div className="flex flex-wrap gap-2">
+        {CATEGORY_OPTIONS.map((category) => {
+          const selected = categories.includes(category);
+          return (
+            <button
+              key={category}
+              type="button"
+              aria-pressed={selected}
+              onClick={() =>
+                onChange(
+                  selected
+                    ? categories.filter((item) => item !== category)
+                    : [...categories, category],
+                )
+              }
+              className={`rounded-full px-3 py-1.5 text-xs ring-1 transition ${
+                selected
+                  ? 'bg-sky-400/20 text-sky-100 ring-sky-300/50'
+                  : 'bg-white/5 text-slate-400 ring-white/10 hover:text-white'
+              }`}
+            >
+              {category}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function FreeTextMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
+  const [body, setBody] = useState('');
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState('');
+  const [categories, setCategories] = useState<string[]>([]);
+  const [error, setError] = useState('');
+
+  const save = () => {
+    if (!body.trim()) {
+      setError('一文だけでも書いてください。');
+      return;
+    }
+    const saved = onAdd({
+      title: title.trim() || body.trim().slice(0, 36),
+      body: body.trim(),
+      date: date || undefined,
+      categories,
+      category: categories[0],
+      answers: { inputMode: 'free-text' },
+      ratings: {},
+      sourceType: 'text',
+    });
+    if (!saved) {
+      setError('保存容量が足りないため保存できませんでした。');
+      return;
+    }
+    setBody('');
+    setTitle('');
+    setError('');
+    onSaved('自由記述の経験を保存しました。');
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <label htmlFor="free-text-body" className="mb-2 block text-sm font-medium text-white">
+          2026年、どんな経験があった？
+        </label>
+        <textarea
+          id="free-text-body"
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          rows={7}
+          placeholder="短くても、長くても大丈夫です。何をしたか、何を感じたか、思いつくまま書いてください。"
+          className={`${inputClass} min-h-44 resize-y text-base leading-relaxed`}
+        />
+        <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_180px]">
+          <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="タイトル（任意）" className={inputClass} />
+          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="経験の日付" className={`${inputClass} [color-scheme:dark]`} />
+        </div>
+      </div>
+      <CategoryPicker categories={categories} onChange={setCategories} />
+      {error && <p className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-200">{error}</p>}
+      <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400">
+        <Save size={16} /> 経験を保存する
+      </button>
+    </div>
+  );
+}
+
+function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
+  const [photo, setPhoto] = useState<ExperiencePhoto | undefined>();
+  const [note, setNote] = useState('');
+  const [categories, setCategories] = useState<string[]>([]);
+  const [error, setError] = useState('');
+
+  const save = () => {
+    if (!photo) {
+      setError('写真を選んでください。');
+      return;
+    }
+    const description = photo.description?.trim() || note.trim();
+    const saved = onAdd({
+      title: description.slice(0, 36) || '写真の記録',
+      body: note.trim(),
+      categories,
+      category: categories[0],
+      photo: { ...photo, description: description || photo.description },
+      answers: { inputMode: 'photo' },
+      ratings: {},
+      sourceType: note.trim() ? 'mixed' : 'photo',
+    });
+    if (!saved) {
+      setError('保存容量が足りないため保存できませんでした。写真を小さくするか、不要な経験を減らしてください。');
+      return;
+    }
+    setPhoto(undefined);
+    setNote('');
+    setError('');
+    onSaved('写真の経験を保存しました。');
+  };
+
+  return (
+    <div className="space-y-5">
+      <p className="rounded-2xl border border-violet-400/20 bg-violet-400/5 px-4 py-3 text-sm leading-relaxed text-violet-100">
+        写真分析は現在デモです。写真そのものは外部へ送信されず、このブラウザ内だけで縮小・保存されます。分析には、あなたが書いた説明とデモ説明（修正できます）だけを使います。
+      </p>
+      <PhotoPicker photo={photo} onChange={setPhoto} />
+      <div>
+        <label htmlFor="photo-note" className="mb-2 block text-sm font-medium text-white">
+          この写真の経験について一言（任意）
+        </label>
+        <textarea
+          id="photo-note"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          rows={3}
+          placeholder="どこで、誰と、何をしていた写真ですか？その時どう感じましたか？"
+          className={`${inputClass} resize-y leading-relaxed`}
+        />
+      </div>
+      <CategoryPicker categories={categories} onChange={setCategories} />
+      {error && <p className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-200">{error}</p>}
+      <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400">
+        <Save size={16} /> 写真の経験を保存する
+      </button>
+    </div>
+  );
+}
+
+function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
+  const questions = useMemo(() => buildChoiceQuestions(experiences), [experiences]);
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState('');
+  const question = questions[questionIndex % questions.length];
+
+  const save = () => {
+    if (selected.length === 0) {
+      setError('どれか1つ選んでください。');
+      return;
+    }
+    const body = [
+      `質問「${question.label}」への回答：${selected.join('、')}。`,
+      note.trim(),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const saved = onAdd({
+      title: selected[0],
+      body,
+      categories: question.categories,
+      category: question.categories[0],
+      answers: {
+        inputMode: 'choice',
+        prompt: question.label,
+        promptId: question.id,
+        selectedOptions: selected,
+        choices: selected,
+      },
+      ratings: {},
+      sourceType: 'choice',
+    });
+    if (!saved) {
+      setError('保存容量が足りないため保存できませんでした。');
+      return;
+    }
+    setSelected([]);
+    setNote('');
+    setError('');
+    setQuestionIndex((value) => value + 1);
+    onSaved('選択式質問の回答を経験として保存しました。次の質問を表示しています。');
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-cyan-400/20 bg-cyan-400/5 p-5">
+        <p className="text-xs text-cyan-200/80">{question.context}</p>
+        <h3 className="mt-2 text-lg font-medium leading-relaxed text-white">{question.label}</h3>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {question.options.map((option) => {
+            const isSelected = selected.includes(option);
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() =>
+                  setSelected((current) =>
+                    isSelected
+                      ? current.filter((item) => item !== option)
+                      : [...current, option],
+                  )
+                }
+                className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm ring-1 transition ${
+                  isSelected
+                    ? 'bg-cyan-400/20 text-cyan-50 ring-cyan-300/60'
+                    : 'bg-white/[0.03] text-slate-300 ring-white/10 hover:bg-white/[0.06] hover:text-white'
+                }`}
+              >
+                {option}
+                {isSelected && <Check size={16} className="shrink-0" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div>
+        <label htmlFor="choice-note" className="mb-2 block text-sm font-medium text-white">
+          補足があれば一言（任意）
+        </label>
+        <input
+          id="choice-note"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="具体的な出来事を短く"
+          className={inputClass}
+        />
+      </div>
+      {error && <p className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-200">{error}</p>}
+      <div className="flex flex-wrap gap-3">
+        <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400">
+          <Save size={16} /> 回答を経験として保存
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSelected([]);
+            setQuestionIndex((value) => value + 1);
+          }}
+          className="rounded-xl bg-white/5 px-4 py-3 text-sm text-slate-300 ring-1 ring-white/10 transition hover:bg-white/10"
+        >
+          別の質問にする
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function YesNoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
+  const [index, setIndex] = useState(0);
+  const [answeredCount, setAnsweredCount] = useState(0);
+  const prompt = YES_NO_PROMPTS[index % YES_NO_PROMPTS.length];
+
+  const answer = (value: YesNoAnswer) => {
+    if (value === 'yes') {
+      const saved = onAdd({
+        title: prompt.experienceTitle,
+        body: prompt.experienceBody,
+        categories: prompt.categories,
+        category: prompt.categories[0],
+        answers: {
+          inputMode: 'yes-no',
+          prompt: prompt.label,
+          promptId: prompt.id,
+          yesNo: { [prompt.id]: 'yes' },
+        },
+        ratings: {},
+        sourceType: 'yes-no',
+      });
+      onSaved(
+        saved
+          ? `「${prompt.experienceTitle}」を経験として保存しました。`
+          : '保存容量が足りないため保存できませんでした。',
+      );
+    } else {
+      // No / 分からないは経験として断定せず、好み信号として軽く残すだけ
+      const signals = loadYesNoSignals().filter(
+        (signal) => signal.promptId !== prompt.id,
+      );
+      saveYesNoSignals([
+        ...signals,
+        { promptId: prompt.id, answer: value, answeredAt: new Date().toISOString() },
+      ]);
+      onSaved(
+        value === 'no'
+          ? '分かりました。経験としては記録せず、好みの手がかりとしてだけ残します。'
+          : '分からない、で大丈夫です。経験としては記録しません。',
+      );
+    }
+    setAnsweredCount((count) => count + 1);
+    setIndex((value2) => value2 + 1);
+  };
+
+  return (
+    <div className="space-y-5">
+      <p className="text-sm leading-relaxed text-slate-400">
+        「はい」と答えた事柄だけを、「やった／好き」という経験として保存します。「いいえ」「分からない」は経験として断定せず、好みの手がかりとして軽く残すだけです。
+      </p>
+      <div className="rounded-3xl border border-emerald-400/20 bg-emerald-400/5 p-6 text-center sm:p-8">
+        <p className="text-xs text-emerald-200/70">質問 {answeredCount + 1}</p>
+        <h3 className="mx-auto mt-3 max-w-xl text-xl font-medium leading-relaxed text-white sm:text-2xl">
+          {prompt.label}
+        </h3>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <button type="button" onClick={() => answer('yes')} className="inline-flex items-center gap-2 rounded-2xl bg-emerald-500 px-6 py-3 text-sm font-medium text-white shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400">
+            <ThumbsUp size={16} /> はい
+          </button>
+          <button type="button" onClick={() => answer('no')} className="rounded-2xl bg-white/5 px-6 py-3 text-sm text-slate-200 ring-1 ring-white/15 transition hover:bg-white/10">
+            いいえ
+          </button>
+          <button type="button" onClick={() => answer('unknown')} className="rounded-2xl bg-white/5 px-6 py-3 text-sm text-slate-400 ring-1 ring-white/10 transition hover:bg-white/10">
+            分からない
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
