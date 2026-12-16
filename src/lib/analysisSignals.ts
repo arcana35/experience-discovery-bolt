@@ -3,20 +3,25 @@ import type {
   Discovery,
   EmotionSignal,
   Experience,
+  ExperienceEmbedding,
   NoveltySignal,
   SignalConfidence,
   TimeBucket,
   TimeSignal,
   TopicCluster,
 } from '@/types/analysis';
+import {
+  buildEmbeddingComputation,
+  fallbackEmbeddingSignals,
+} from '@/lib/embeddingSignals';
 import { experienceCategories, experienceText } from '@/lib/experienceUtils';
 
 /**
- * Chunk 1の軽量シグナル生成。
+ * 分析シグナル生成。
  *
- * Embeddingや感情モデルを導入する前段階として、カテゴリ・キーワード・評価・日付だけから
- * 分析候補を作る純粋なTypeScriptロジック。外部送信は行わない。
- * 将来は topic / novelty の内部実装をEmbedding版へ差し替え、戻り値の型は保つ。
+ * 感情・時系列は軽量ルール、話題・新しさ・意味の近さはEmbeddingが使える時に
+ * Embedding版へ差し替える。Embedding失敗時はカテゴリ・キーワード判定へ戻る。
+ * このファイル自体は外部送信を行わない。
  */
 
 interface TopicDefinition {
@@ -449,8 +454,48 @@ export function buildNoveltySignals(
     .slice(0, 3);
 }
 
-export function buildAnalysisSignals(experiences: Experience[]): AnalysisSignals {
+export interface BuildAnalysisSignalsOptions {
+  embeddings?: ExperienceEmbedding[];
+  embeddingFallbackReason?: string;
+}
+
+export function buildAnalysisSignals(
+  experiences: Experience[],
+  options: BuildAnalysisSignalsOptions = {},
+): AnalysisSignals {
   const emotions = experiences.map(buildEmotionSignal);
+  const embeddings = options.embeddings ?? [];
+  const hasEmbeddings =
+    experiences.length > 0 &&
+    experiences.every((experience) =>
+      embeddings.some((embedding) => embedding.experienceId === experience.id),
+    );
+
+  if (hasEmbeddings) {
+    const computation = buildEmbeddingComputation(
+      experiences,
+      embeddings,
+      emotions,
+    );
+    return {
+      emotions,
+      weekly: buildBuckets(experiences, emotions, 'week'),
+      monthly: buildBuckets(experiences, emotions, 'month'),
+      timeTopics: buildTimeSignals(experiences, computation.topics),
+      novelty: computation.novelty,
+      topics: computation.topics,
+      generatedAt: new Date().toISOString(),
+      method: 'embedding+lightweight-rules',
+      embedding: computation.signals,
+      limitations: [
+        '感情は評価と文章中の手がかりからの推定で、断定ではありません。',
+        '意味の近さはEmbeddingのcosine similarityで、発見の正しさや人格・能力の判定ではありません。',
+        '話題名は代表経験とカテゴリからの仮ラベルです。',
+        '経験数が少ない時は、時系列の変化を断定しません。',
+      ],
+    };
+  }
+
   const topics = buildTopicClusters(experiences);
   return {
     emotions,
@@ -461,9 +506,14 @@ export function buildAnalysisSignals(experiences: Experience[]): AnalysisSignals
     topics,
     generatedAt: new Date().toISOString(),
     method: 'lightweight-rules',
+    embedding: options.embeddingFallbackReason
+      ? fallbackEmbeddingSignals(options.embeddingFallbackReason)
+      : undefined,
     limitations: [
       '感情は評価と文章中の手がかりからの推定で、断定ではありません。',
-      '話題と新しさはカテゴリ・キーワード中心の仮判定です。Embedding導入後に意味の近さへ差し替えます。',
+      options.embeddingFallbackReason
+        ? 'Embeddingを使えなかったため、話題と新しさはカテゴリ・キーワード中心の仮判定です。'
+        : '話題と新しさはカテゴリ・キーワード中心の仮判定です。分析を実行するとEmbeddingで意味の近さを計算します。',
       '経験数が少ない時は、時系列の変化を断定しません。',
     ],
   };
@@ -496,9 +546,20 @@ export function attachSignalsToDiscoveries(
       .map((id) => byId.get(id))
       .filter((experience): experience is Experience => Boolean(experience));
     const pairScores: number[] = [];
+    const semanticPairScores: number[] = [];
+    const semanticByPair = new Map(
+      (signals.embedding?.pairs ?? []).map((pair) => [
+        [pair.aExperienceId, pair.bExperienceId].sort().join('::'),
+        pair.similarity,
+      ]),
+    );
     for (let i = 0; i < evidence.length; i += 1) {
       for (let j = i + 1; j < evidence.length; j += 1) {
         pairScores.push(relatedness(evidence[i], evidence[j]));
+        const semantic = semanticByPair.get(
+          [evidence[i].id, evidence[j].id].sort().join('::'),
+        );
+        if (typeof semantic === 'number') semanticPairScores.push(semantic);
       }
     }
 
@@ -543,9 +604,17 @@ export function attachSignalsToDiscoveries(
       ...discovery,
       signals: {
         relatedness:
-          pairScores.length > 0
-            ? Number((average(pairScores) ?? 0).toFixed(2))
-            : undefined,
+          semanticPairScores.length > 0
+            ? Number((average(semanticPairScores) ?? 0).toFixed(2))
+            : pairScores.length > 0
+              ? Number((average(pairScores) ?? 0).toFixed(2))
+              : undefined,
+        relatednessSource:
+          semanticPairScores.length > 0
+            ? 'embedding'
+            : pairScores.length > 0
+              ? 'category-keyword'
+              : undefined,
         emotion: emotionText,
         timeTrend: trendLabel(timeSignal),
         novelty: novelty
