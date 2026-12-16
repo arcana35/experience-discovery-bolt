@@ -1,4 +1,9 @@
-import type { AnalysisResult, Experience } from '@/types/analysis';
+import type {
+  AnalysisResult,
+  Discovery,
+  Experience,
+  Idea,
+} from '@/types/analysis';
 import { buildMockAnalysis } from '@/data/mockAnalysis';
 import {
   attachSignalsToDiscoveries,
@@ -14,7 +19,9 @@ import {
  *
  * Chunk 2では、分析実行時だけブラウザ内Embeddingを計算し、
  * 意味の近さ・話題クラスター・新しさをシグナルへ反映する。
- * Adaption Responses APIはまだ接続しておらず、発見とアイデアはモック。
+ * Chunk 4準備では、VITE_ADAPTION_ANALYSIS_ENABLED=true の時だけ
+ * サーバー側 /api/analyze 経由でAdaption Responses APIを呼ぶ。
+ * キー未設定・ローカルVite・API失敗時はモック分析へフォールバックする。
  * Embedding失敗時はChunk 1のカテゴリ・キーワード判定へフォールバックする。
  */
 
@@ -39,11 +46,18 @@ export interface AnalyzeOptions {
   onProgress?: (progress: AnalysisProgress) => void;
 }
 
-/** Adaption Responses API のエンドポイント。未設定ならモックで動く */
-const ANALYSIS_API_ENDPOINT: string | undefined = undefined;
+/**
+ * クライアント側の接続スイッチ。秘密情報ではない。
+ * Vercelでサーバー側ADAPTION_API_KEYを設定した後に true にする。
+ * 未設定・false の間は /api/analyze を呼ばず、デモ分析だけを使う。
+ */
+export const isAdaptionAnalysisConfigured =
+  import.meta.env.VITE_ADAPTION_ANALYSIS_ENABLED === 'true';
+
+const ANALYSIS_API_ENDPOINT = '/api/analyze';
 
 /** API呼び出しのタイムアウト(ms)。失敗時はモックへフォールバックする */
-const API_TIMEOUT_MS = 10_000;
+const API_TIMEOUT_MS = 55_000;
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
@@ -117,10 +131,12 @@ export async function analyzeExperiences(
 
   options.onProgress?.({
     stage: 'discovering',
-    message: '発見を作っています。',
+    message: isAdaptionAnalysisConfigured
+      ? 'Adaptionで発見を作っています。'
+      : 'デモ分析で発見を作っています。',
   });
 
-  if (ANALYSIS_API_ENDPOINT) {
+  if (isAdaptionAnalysisConfigured) {
     try {
       return await callApi(experiences, signals, options.signal);
     } catch (error) {
@@ -137,9 +153,110 @@ export async function analyzeExperiences(
 }
 
 /**
- * Adaption Responses API への差し替え用プレースホルダ。
- * 接続時は experiences と分析シグナルを送り、AnalysisResult 型の応答を受け取る想定。
- * APIキーはブラウザへ置かず、サーバー側で保持する。
+ * サーバーへ送る経験。写真dataUrlとファイル名は含めず、説明文だけを送る。
+ * サーバー側でも同じ除外をもう一度行う。
+ */
+function toApiExperience(experience: Experience) {
+  return {
+    id: experience.id,
+    title: experience.title,
+    body: experience.body,
+    date: experience.date,
+    categories: experience.categories,
+    category: experience.category,
+    photo: experience.photo
+      ? {
+          description: experience.photo.description,
+          aiDescription: experience.photo.aiDescription,
+        }
+      : undefined,
+    answers: experience.answers,
+    ratings: experience.ratings,
+    createdAt: experience.createdAt,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validIds(value: unknown, allowed: Set<string>): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter(
+    (id): id is string => typeof id === 'string' && allowed.has(id),
+  ))];
+}
+
+/** /api/analyze の応答を検証し、根拠IDを入力経験だけへ絞る。 */
+function normalizeApiResult(
+  data: unknown,
+  experiences: Experience[],
+  signals: ReturnType<typeof buildAnalysisSignals>,
+): AnalysisResult {
+  if (!isRecord(data) || data.source !== 'api') {
+    throw new Error('API応答の形式が不正です');
+  }
+  const allowed = new Set(experiences.map((experience) => experience.id));
+
+  const discoveries: Discovery[] = [];
+  if (Array.isArray(data.discoveries)) {
+    for (const item of data.discoveries) {
+      if (!isRecord(item)) continue;
+      const evidenceExperienceIds = validIds(item.evidenceExperienceIds, allowed);
+      if (
+        typeof item.title !== 'string' || !item.title.trim() ||
+        typeof item.description !== 'string' || !item.description.trim() ||
+        evidenceExperienceIds.length === 0
+      ) continue;
+      discoveries.push({
+        ...(item as unknown as Discovery),
+        evidenceExperienceIds,
+        counterEvidenceExperienceIds: validIds(
+          item.counterEvidenceExperienceIds,
+          allowed,
+        ).filter((id) => !evidenceExperienceIds.includes(id)),
+      });
+    }
+  }
+
+  const ideas: Idea[] = [];
+  if (Array.isArray(data.ideas)) {
+    for (const item of data.ideas) {
+      if (!isRecord(item)) continue;
+      if (
+        typeof item.title !== 'string' || !item.title.trim() ||
+        typeof item.summary !== 'string' || !item.summary.trim() ||
+        typeof item.reason !== 'string' || !item.reason.trim() ||
+        typeof item.firstStep !== 'string' || !item.firstStep.trim()
+      ) continue;
+      ideas.push({
+        ...(item as unknown as Idea),
+        evidenceExperienceIds: validIds(item.evidenceExperienceIds, allowed),
+      });
+    }
+  }
+
+  if (discoveries.length === 0 || ideas.length === 0) {
+    throw new Error('API応答に有効な発見またはアイデアがありません');
+  }
+
+  return {
+    discoveries: attachSignalsToDiscoveries(discoveries, experiences, signals),
+    ideas,
+    analyzedAt:
+      typeof data.analyzedAt === 'string' && data.analyzedAt
+        ? data.analyzedAt
+        : new Date().toISOString(),
+    source: 'api',
+    inputExperienceIds: experiences.map((experience) => experience.id),
+    // 分析シグナルはローカル計算結果を正として保持する。
+    signals,
+  };
+}
+
+/**
+ * サーバー側 /api/analyze を呼ぶ。APIキーはブラウザへ置かない。
+ * キー未設定(503)・ローカルVite(404等)・不正応答は呼び出し元でモックへ戻す。
  */
 async function callApi(
   experiences: Experience[],
@@ -151,33 +268,19 @@ async function callApi(
   const handleAbort = () => controller.abort();
   externalSignal?.addEventListener('abort', handleAbort, { once: true });
   try {
-    const res = await fetch(ANALYSIS_API_ENDPOINT!, {
+    const res = await fetch(ANALYSIS_API_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ experiences, signals }),
+      body: JSON.stringify({
+        experiences: experiences.map(toApiExperience),
+        signals,
+      }),
       signal: controller.signal,
     });
     if (!res.ok) {
       throw new Error(`API error: ${res.status}`);
     }
-    const data = (await res.json()) as AnalysisResult;
-    if (!Array.isArray(data?.discoveries) || !Array.isArray(data?.ideas)) {
-      throw new Error('API応答の形式が不正です');
-    }
-    const resultSignals = data.signals ?? signals;
-    return {
-      ...data,
-      discoveries: attachSignalsToDiscoveries(
-        data.discoveries,
-        experiences,
-        resultSignals,
-      ),
-      signals: resultSignals,
-      source: 'api',
-      analyzedAt: data.analyzedAt ?? new Date().toISOString(),
-      inputExperienceIds:
-        data.inputExperienceIds ?? experiences.map((experience) => experience.id),
-    };
+    return normalizeApiResult(await res.json(), experiences, signals);
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener('abort', handleAbort);
