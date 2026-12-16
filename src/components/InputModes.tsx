@@ -35,12 +35,19 @@ interface Props {
 }
 
 export default function InputModes({ mode, experiences, onAdd, onSaved }: Props) {
-  if (mode === 'free-text') return <FreeTextMode onAdd={onAdd} onSaved={onSaved} />;
-  if (mode === 'photo') return <PhotoMode onAdd={onAdd} onSaved={onSaved} />;
-  if (mode === 'choice') {
-    return <ChoiceMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} />;
-  }
-  return <YesNoMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} />;
+  // 方式を切り替えても書きかけが消えないよう、全方式を保持して表示だけ切り替える。
+  return (
+    <>
+      <div hidden={mode !== 'free-text'}><FreeTextMode onAdd={onAdd} onSaved={onSaved} /></div>
+      <div hidden={mode !== 'photo'}><PhotoMode onAdd={onAdd} onSaved={onSaved} /></div>
+      <div hidden={mode !== 'choice'}><ChoiceMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} /></div>
+      <div hidden={mode !== 'yes-no'}><YesNoMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} /></div>
+    </>
+  );
+}
+
+function RequiredMark() {
+  return <span className="ml-2 rounded bg-rose-400/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-200 ring-1 ring-rose-300/25">必須</span>;
 }
 
 function CategoryPicker({
@@ -119,7 +126,7 @@ function FreeTextMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
     <div className="space-y-5">
       <div>
         <label htmlFor="free-text-body" className="mb-2 block text-sm font-medium text-white">
-          2026年、どんな経験があった？
+          2026年、どんな経験があった？<RequiredMark />
         </label>
         <textarea
           id="free-text-body"
@@ -128,17 +135,22 @@ function FreeTextMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
           rows={7}
           placeholder="短くても、長くても大丈夫です。何をしたか、何を感じたか、思いつくまま書いてください。"
           className={`${inputClass} min-h-44 resize-y text-base leading-relaxed`}
+          onKeyDown={(event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') save();
+          }}
         />
+        <p className="mt-1.5 text-[11px] text-slate-500">一文でも保存できます。Ctrl / Cmd + Enterでも保存できます。</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_180px]">
           <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="タイトル（任意）" className={inputClass} />
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="経験の日付" className={`${inputClass} [color-scheme:dark]`} />
+          <input type="date" value={date} title="日付（任意）" onChange={(event) => setDate(event.target.value)} aria-label="経験の日付" className={`${inputClass} [color-scheme:dark]`} />
         </div>
       </div>
       <CategoryPicker categories={categories} onChange={setCategories} />
       {error && <p className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-200">{error}</p>}
-      <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400">
+      <button type="button" onClick={save} disabled={!body.trim()} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
         <Save size={16} /> 経験を保存する
       </button>
+      {!body.trim() && <span className="ml-3 text-xs text-slate-500">本文を書くと保存できます</span>}
     </div>
   );
 }
@@ -178,9 +190,12 @@ function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
   return (
     <div className="space-y-5">
       <p className="rounded-2xl border border-violet-400/20 bg-violet-400/5 px-4 py-3 text-sm leading-relaxed text-violet-100">
-        写真分析は現在デモです。写真そのものは外部へ送信されず、このブラウザ内だけで縮小・保存されます。分析には、あなたが書いた説明とデモ説明（修正できます）だけを使います。
+        写真分析はデモです。写真は外部へ送らず、説明文だけを分析に使います。詳しくは設定へ。
       </p>
-      <PhotoPicker photo={photo} onChange={setPhoto} />
+      <div>
+        <p className="mb-2 text-sm font-medium text-white">写真<RequiredMark /></p>
+        <PhotoPicker photo={photo} onChange={setPhoto} />
+      </div>
       <div>
         <label htmlFor="photo-note" className="mb-2 block text-sm font-medium text-white">
           この写真の経験について一言（任意）
@@ -196,9 +211,10 @@ function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
       </div>
       <CategoryPicker categories={categories} onChange={setCategories} />
       {error && <p className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-200">{error}</p>}
-      <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400">
+      <button type="button" onClick={save} disabled={!photo} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
         <Save size={16} /> 写真の経験を保存する
       </button>
+      {!photo && <span className="ml-3 text-xs text-slate-500">写真を選ぶと保存できます</span>}
     </div>
   );
 }
@@ -267,7 +283,7 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-cyan-400/20 bg-cyan-400/5 p-5">
-        <p className="text-xs text-cyan-200/80">{question.context}</p>
+        <p className="text-xs text-cyan-200/80">{question.context} ・ 当てはまるものを選んでください（複数可）<RequiredMark /></p>
         <h3 className="mt-2 text-lg font-medium leading-relaxed text-white">{question.label}</h3>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           {question.options.map((option) => {
@@ -311,7 +327,7 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
       </div>
       {error && <p className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-200">{error}</p>}
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={save} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400">
+        <button type="button" onClick={save} disabled={selected.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
           <Save size={16} /> 回答を経験として保存
         </button>
         <button
@@ -457,7 +473,7 @@ function YesNoMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
   return (
     <div className="space-y-5">
       <p className="text-sm leading-relaxed text-slate-400">
-        「はい」と答えた事柄だけを、「やった／好き」という経験として保存します。「いいえ」「分からない」は経験として断定せず、好みの手がかりとして軽く残すだけです。回答済みの質問は繰り返し出しません。
+        「はい」だけを経験として保存します。「いいえ」「分からない」は好みの手がかりとして残すだけです。
       </p>
       <div className="rounded-3xl border border-emerald-400/20 bg-emerald-400/5 p-6 text-center sm:p-8">
         <p className="text-xs text-emerald-200/70">
