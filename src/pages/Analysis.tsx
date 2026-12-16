@@ -17,7 +17,7 @@ interface Props {
   staleExperienceCount: number;
   onRun: () => void;
   onCancel: () => void;
-  onFeedback: (discoveryId: string, feedback: DiscoveryFeedback) => void;
+  onFeedback: (discoveryId: string, feedback: DiscoveryFeedback | null) => void;
   onGoIdeas: () => void;
   onGoExperience: () => void;
   onLoadSamples: () => boolean;
@@ -129,6 +129,9 @@ export default function Analysis(props: Props) {
           <Sparkles className="mx-auto mb-3 text-sky-400/60" size={28} />
           <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。分析を実行してください。</p>
           <p className="mt-2 text-xs text-slate-500">初回だけモデル取得（約135MB）があります。詳細は設定へ。</p>
+          {props.experiences.length < 3 && (
+            <p className="mt-2 text-xs text-amber-200/80">経験が少ないうちは発見も仮説寄りになります。3件以上あるとつながりが見えやすくなります。</p>
+          )}
         </div>
       )}
 
@@ -226,7 +229,14 @@ export default function Analysis(props: Props) {
               </div>
             </details>
           )}
-          <h2 className="mb-4 text-sm font-medium text-slate-300">発見 <span className="text-slate-500">{result.discoveries.length}件</span></h2>
+          <h2 className="mb-4 text-sm font-medium text-slate-300">
+            発見 <span className="text-slate-500">{result.discoveries.length}件</span>
+            {Object.keys(props.feedback).length > 0 && (
+              <span className="ml-2 text-xs font-normal text-slate-500">
+                反応済み{result.discoveries.filter((d, i) => props.feedback[d.id ?? `discovery-${i}`]).length}件は次回分析の参考にします
+              </span>
+            )}
+          </h2>
           <div className="grid gap-4 lg:grid-cols-2">
             {result.discoveries.map((discovery: Discovery, index: number) => {
               const discoveryId = discovery.id ?? `discovery-${index}`;
@@ -311,12 +321,19 @@ export default function Analysis(props: Props) {
                     </div>
                   </details>
                   <div className="mt-5 border-t border-white/5 pt-4">
-                    <p className="mb-2 text-xs text-slate-500">当てはまりますか？</p>
+                    <p className="mb-2 text-xs text-slate-500">
+                      当てはまりますか？
+                      {currentFeedback && (
+                        <span className="ml-2 text-emerald-300/90" aria-live="polite">
+                          記録しました。次回分析の参考にします（同じボタンをもう一度押すと取り消せます）
+                        </span>
+                      )}
+                    </p>
                     <div className="flex flex-wrap gap-2">
                       {FEEDBACK_OPTIONS.map(([value, label]) => (
                         <button
                           key={value}
-                          onClick={() => props.onFeedback(discoveryId, value)}
+                          onClick={() => props.onFeedback(discoveryId, currentFeedback === value ? null : value)}
                           aria-pressed={currentFeedback === value}
                           className={`rounded-full px-3 py-1.5 text-xs ring-1 transition ${currentFeedback === value ? 'bg-sky-400/20 text-sky-100 ring-sky-300/50' : 'bg-white/5 text-slate-400 ring-white/10 hover:text-white'}`}
                         >

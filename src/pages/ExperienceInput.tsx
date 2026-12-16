@@ -44,11 +44,7 @@ export default function ExperienceInput(props: Props) {
       <PageHeader
         icon={<BookOpen size={20} />}
         title={props.editing ? '経験を編集' : '経験を記録'}
-        subtitle={
-          props.editing
-            ? '詳しい入力で編集できます。元の入力方式は記録に残ります。'
-            : '入力方式を選んでください。自由記述、写真、選択式質問、Yes/No質問を分けて記録できます。'
-        }
+        subtitle={props.editing ? '元の入力方式は記録に残ります。' : '書きかけは方式を切り替えても残ります。'}
         action={
           <div className="flex flex-wrap gap-2">
             <button
@@ -77,6 +73,9 @@ export default function ExperienceInput(props: Props) {
           <button onClick={props.onNext} className="ml-3 font-medium underline underline-offset-4">
             発見へ進む
           </button>
+          <button onClick={() => setMessage('')} className="ml-3 text-emerald-200/70 underline-offset-4 hover:underline" aria-label="メッセージを閉じる">
+            閉じる
+          </button>
         </p>
       )}
 
@@ -91,7 +90,7 @@ export default function ExperienceInput(props: Props) {
         </div>
       ) : (
         <>
-          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="入力方式">
+          <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4" role="tablist" aria-label="入力方式">
             {RECORD_MODES.map((item) => {
               const selected = mode === item.id;
               return (
@@ -100,7 +99,7 @@ export default function ExperienceInput(props: Props) {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setMode(item.id)}
-                  className={`rounded-3xl border p-4 text-left transition ${
+                  className={`rounded-2xl border p-3 text-left transition sm:rounded-3xl sm:p-4 ${
                     selected
                       ? 'border-sky-300/50 bg-sky-400/10'
                       : 'border-white/5 bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.05]'
@@ -108,14 +107,13 @@ export default function ExperienceInput(props: Props) {
                 >
                   <item.icon size={20} className={selected ? 'text-sky-300' : 'text-slate-500'} />
                   <span className="mt-2 block text-sm font-medium text-white">{item.label}</span>
-                  <span className="mt-1 block text-xs leading-relaxed text-slate-400">{item.description}</span>
+                  <span className="mt-1 hidden text-xs leading-relaxed text-slate-400 sm:block">{item.description}</span>
                 </button>
               );
             })}
           </div>
           <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-7">
             <InputModes
-              key={mode}
               mode={mode}
               experiences={props.experiences}
               onAdd={props.onAdd}
