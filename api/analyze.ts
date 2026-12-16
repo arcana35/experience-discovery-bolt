@@ -108,6 +108,13 @@ function cleanAnswers(value: unknown): JsonRecord | undefined {
   const otherChoice = cleanString(value.otherChoice, 300);
   if (otherChoice) result.otherChoice = otherChoice;
 
+  const inputMode = cleanString(value.inputMode, 40);
+  if (inputMode) result.inputMode = inputMode;
+  const prompt = cleanString(value.prompt, 500);
+  if (prompt) result.prompt = prompt;
+  const selectedOptions = cleanStringArray(value.selectedOptions, 10, 200);
+  if (selectedOptions.length > 0) result.selectedOptions = selectedOptions;
+
   if (isRecord(value.followUps)) {
     const followUps: JsonRecord = {};
     for (const [key, answer] of Object.entries(value.followUps).slice(0, 20)) {
@@ -205,10 +212,30 @@ export function summarizeSignals(value: unknown): JsonRecord | undefined {
   };
 }
 
+export function sanitizeIdeaPreferences(value: unknown): JsonRecord | undefined {
+  if (!isRecord(value)) return undefined;
+  const feedbackCount =
+    typeof value.feedbackCount === 'number' && Number.isFinite(value.feedbackCount)
+      ? Math.max(0, Math.min(1000, Math.floor(value.feedbackCount)))
+      : 0;
+  if (feedbackCount === 0) return undefined;
+  return {
+    feedbackCount,
+    summary: cleanString(value.summary, 600),
+    likedDirections: pickArray(value.likedDirections, 5),
+    likedLabels: pickArray(value.likedLabels, 8),
+    avoidedLabels: pickArray(value.avoidedLabels, 8),
+    preferredDifficulty: cleanString(value.preferredDifficulty, 20) || undefined,
+    reasonCounts: isRecord(value.reasonCounts) ? value.reasonCounts : undefined,
+    note: '直近のアイデアへの反応の集計であり、性格・能力の判定ではありません。',
+  };
+}
+
 export function buildAdaptionRequest(
   experiences: SanitizedExperience[],
   signals: JsonRecord | undefined,
   model: string,
+  ideaPreferences?: JsonRecord,
 ): JsonRecord {
   const instructions = [
     'あなたは、ユーザーの経験記録から「自分でも気づいていない可能性」を根拠付きの仮説として発見する分析者です。',
@@ -217,6 +244,7 @@ export function buildAdaptionRequest(
     '各発見には、入力に実在するexperienceIdだけをevidenceExperienceIdsとして付けてください。反対側の根拠があればcounterEvidenceExperienceIdsへ入れ、なければ空配列にしてください。',
     '根拠が弱い場合はconfidenceを「低」にし、uncertaintyに何がまだ分からないかを書いてください。',
     'アイデアは小さく始められるものにし、根拠経験と最初の一歩を示してください。実行を強制する表現は避けてください。',
+    'ideaPreferencesがある場合は、最近の好みとしてアイデアの方向・難易度・最初の一歩の調整にだけ使ってください。性格・能力の判定には使わないでください。難しすぎる／時間がかかるという反応があれば、最初の一歩を小さくしてください。',
     '出力はJSONオブジェクトだけにしてください。Markdownや説明文を付けないでください。',
     'JSON形式: {"discoveries":[{"title":string,"description":string,"reason":string,"evidenceExperienceIds":string[],"counterEvidenceExperienceIds":string[],"confidence":"高"|"中"|"低","kind":"interest"|"behavior"|"motivation"|"growth"|"hidden"|"contradiction","uncertainty":string}],"ideas":[{"title":string,"summary":string,"reason":string,"firstStep":string,"direction":"practical"|"exploratory"|"unexpected","difficulty":"易しい"|"普通"|"難しい","evidenceExperienceIds":string[],"featureLabels":string[],"relatedDiscoveryIndexes":number[]}]}',
     'discoveriesは最大6件、ideasは最大6件。relatedDiscoveryIndexesはdiscoveries配列の0始まりindexです。',
@@ -225,6 +253,7 @@ export function buildAdaptionRequest(
   const input = JSON.stringify({
     experiences,
     signals: signals ?? null,
+    ideaPreferences: ideaPreferences ?? null,
     note: 'photoDescriptionは写真の説明文のみで、写真データ自体は含まれていません。',
   });
 
@@ -418,10 +447,12 @@ export default async function handler(
 
   let experiences: SanitizedExperience[];
   let signals: JsonRecord | undefined;
+  let ideaPreferences: JsonRecord | undefined;
   try {
     const body = parseRequestBody(req.body);
     experiences = sanitizeExperiences(body.experiences);
     signals = summarizeSignals(body.signals);
+    ideaPreferences = sanitizeIdeaPreferences(body.ideaPreferences);
   } catch {
     res.status(400).json({ error: 'INVALID_REQUEST' });
     return;
@@ -443,7 +474,7 @@ export default async function handler(
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(buildAdaptionRequest(experiences, signals, model)),
+      body: JSON.stringify(buildAdaptionRequest(experiences, signals, model, ideaPreferences)),
       signal: controller.signal,
     });
 
