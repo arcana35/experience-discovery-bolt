@@ -73,6 +73,108 @@ export type DiscoveryKind =
 
 export type DiscoveryFeedback = 'fits' | 'slightly-off' | 'does-not-fit';
 
+export type SignalConfidence = '高' | '中' | '低';
+
+/**
+ * 経験文と評価から推定する感情シグナル。
+ * 人格・能力・健康状態の判定ではなく、分析候補を作るための補助情報。
+ */
+export interface EmotionSignal {
+  experienceId: string;
+  /** -1: つらい寄り、0: 中立、1: 前向き寄り */
+  valence: number;
+  /** 0: 落ち着いている、1: 感情の強さが大きい */
+  arousal: number;
+  labels: string[];
+  confidence: SignalConfidence;
+  source: 'rating' | 'text-rule' | 'rating+text-rule' | 'model';
+  evidence: string[];
+}
+
+export interface TimeBucket {
+  /** 週は月曜日、月は1日を表すISO日付 */
+  startAt: string;
+  label: string;
+  count: number;
+  averageValence: number | null;
+  experienceIds: string[];
+}
+
+export type TimeTrend =
+  | 'increasing'
+  | 'stable'
+  | 'decreasing'
+  | 'new'
+  | 'resolved'
+  | 'insufficient-data';
+
+export interface TimeSignal {
+  topicId: string;
+  label: string;
+  recentCount: number;
+  previousCount: number;
+  trend: TimeTrend;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  durationDays: number;
+  evidenceExperienceIds: string[];
+  confidence: SignalConfidence;
+  note: string;
+}
+
+/**
+ * Embedding導入前の軽量な「いつもと違う経験」候補。
+ * 異常や問題の判定ではなく、新しい関心や変化に気づくための材料。
+ */
+export interface NoveltySignal {
+  experienceId: string;
+  noveltyScore: number;
+  reasons: string[];
+  nearestExperienceIds: string[];
+  confidence: SignalConfidence;
+  method: 'category-keyword-rating' | 'embedding-distance';
+}
+
+/**
+ * 話題の仮クラスター。
+ * 現在はカテゴリとキーワード、将来はEmbeddingクラスタリングへ差し替える。
+ */
+export interface TopicCluster {
+  id: string;
+  label: string;
+  experienceIds: string[];
+  representativeExperienceIds: string[];
+  keywords: string[];
+  /** Embedding導入後に使う。現在の軽量版では未設定。 */
+  averageSimilarity?: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  source: 'category-keyword' | 'embedding';
+  confidence: SignalConfidence;
+}
+
+export interface DiscoverySignals {
+  /** 現在はカテゴリ・キーワードの重なり。意味の近さそのものではない。 */
+  relatedness?: number;
+  emotion?: string;
+  timeTrend?: string;
+  novelty?: string;
+  topicLabel?: string;
+  evidenceCount: number;
+}
+
+export interface AnalysisSignals {
+  emotions: EmotionSignal[];
+  weekly: TimeBucket[];
+  monthly: TimeBucket[];
+  timeTopics: TimeSignal[];
+  novelty: NoveltySignal[];
+  topics: TopicCluster[];
+  generatedAt: string;
+  method: 'lightweight-rules';
+  limitations: string[];
+}
+
 export interface Discovery {
   id?: string;
   title: string;
@@ -83,6 +185,8 @@ export interface Discovery {
   confidence?: '高' | '中' | '低';
   discoveredAt?: string;
   kind?: DiscoveryKind;
+  signals?: DiscoverySignals;
+  uncertainty?: string;
 }
 
 export type IdeaDirection = 'practical' | 'exploratory' | 'unexpected';
@@ -107,6 +211,7 @@ export interface AnalysisResult {
   analyzedAt: string;
   source: 'mock' | 'api';
   inputExperienceIds?: string[];
+  signals?: AnalysisSignals;
 }
 
 export interface AdaptationEvaluation {
