@@ -37,11 +37,11 @@ export default function Settings(props: Props) {
         <Card className="p-6">
           <h2 className="flex items-center gap-2 text-base font-medium text-white"><Database size={17} className="text-sky-300" /> 保存データ</h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">
-            現在 {props.experienceCount}件の経験が、このブラウザの localStorage に保存されています。分析結果、発見への反応、アイデアの状態も同じ場所へ保存されます。
+            現在 {props.experienceCount}件の経験が、このブラウザの localStorage に保存されています。分析結果、発見への反応、アイデアの状態も同じ場所へ保存され、EmbeddingベクトルはIndexedDBへ保存されます。
           </p>
           <button
             onClick={() => {
-              if (window.confirm('経験、分析結果、反応、アイデアの状態をすべて削除しますか？この操作は戻せません。')) {
+              if (window.confirm('経験、分析結果、反応、アイデアの状態、Embeddingキャッシュをすべて削除しますか？この操作は戻せません。')) {
                 props.onClearData();
                 setMessage('保存データを削除しました。');
               }
@@ -57,6 +57,8 @@ export default function Settings(props: Props) {
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-400">
             <li>写真はブラウザ内だけで縮小され、外部へ送信されません。</li>
             <li>経験や回答は、この端末のブラウザ内に保存されます。</li>
+            <li>Embeddingは分析時だけブラウザ内のWeb Workerで計算し、経験文を外部APIへ送りません。</li>
+            <li>初回だけ、モデルファイル（約135MB）を取得する通信があります。取得後はブラウザキャッシュを使います。</li>
             <li>APIキーは画面やコードへ埋め込んでいません。</li>
             <li>写真に写った人物の性格・能力・感情は推測しません。</li>
           </ul>
@@ -65,6 +67,7 @@ export default function Settings(props: Props) {
         <Card className="p-6">
           <h2 className="flex items-center gap-2 text-base font-medium text-white"><Sparkles size={17} className="text-amber-300" /> デモ分析の範囲</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-400">
+            <li>意味の近さ、話題クラスター、新しさはEmbeddingで計算します。失敗時はカテゴリ・キーワード判定へ戻ります。</li>
             <li>発見とアイデアは、入力内容から作るデモ分析です。</li>
             <li>Adaption Responses APIにはまだ接続していません。</li>
             <li>写真分析とAI追加質問もデモ表示で、外部AIは使っていません。</li>

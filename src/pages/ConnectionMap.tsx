@@ -79,15 +79,45 @@ export default function ConnectionMap(props: Props) {
     const byExperience = new Map(
       nodes.filter((node) => node.kind === 'experience').map((node) => [node.evidenceIds[0], node]),
     );
-    return nodes
+    const evidenceEdges = nodes
       .filter((node) => node.kind !== 'experience')
       .flatMap((node) =>
         node.evidenceIds
           .map((experienceId) => byExperience.get(experienceId))
           .filter((target): target is MapNode => Boolean(target))
-          .map((target) => ({ from: node, to: target })),
+          .map((target) => ({
+            from: node,
+            to: target,
+            kind: 'evidence' as const,
+            similarity: undefined as number | undefined,
+            relation: undefined as string | undefined,
+          })),
       );
-  }, [nodes]);
+    const semanticPairs = props.result?.signals?.embedding?.source === 'embedding'
+      ? [
+          ...(props.result.signals.embedding.closePairs ?? []),
+          ...(props.result.signals.embedding.distantPairs ?? []),
+          ...(props.result.signals.embedding.contrastPairs ?? []),
+        ]
+      : [];
+    const seen = new Set<string>();
+    const semanticEdges = semanticPairs.flatMap((pair) => {
+      const key = [pair.aExperienceId, pair.bExperienceId].sort().join('::');
+      if (seen.has(key)) return [];
+      seen.add(key);
+      const from = byExperience.get(pair.aExperienceId);
+      const to = byExperience.get(pair.bExperienceId);
+      if (!from || !to) return [];
+      return [{
+        from,
+        to,
+        kind: 'semantic' as const,
+        similarity: pair.similarity,
+        relation: pair.relation,
+      }];
+    });
+    return [...semanticEdges, ...evidenceEdges];
+  }, [nodes, props.result]);
 
   const selected = nodes.find((node) => node.id === selectedId) ?? null;
   const selectedEvidence = selected
@@ -95,13 +125,23 @@ export default function ConnectionMap(props: Props) {
         .filter((experience) => selected.evidenceIds.includes(experience.id))
         .map((experience) => ({ id: experience.id, title: experienceTitle(experience) }))
     : [];
+  const selectedRelated = selected?.kind === 'experience'
+    ? (props.result?.signals?.embedding?.relatedByExperience[selected.evidenceIds[0]] ?? [])
+        .map((related) => {
+          const experience = props.experiences.find((item) => item.id === related.experienceId);
+          return experience
+            ? { id: experience.id, title: experienceTitle(experience), similarity: related.similarity }
+            : null;
+        })
+        .filter((item): item is { id: string; title: string; similarity: number } => Boolean(item))
+    : [];
 
   return (
     <div>
       <PageHeader
         icon={<Network size={20} />}
         title="つながりマップ"
-        subtitle="経験、発見・傾向、アイデアのつながりを見渡します。丸を選ぶと詳細と根拠の経験が表示されます。"
+        subtitle="経験、発見・傾向、アイデアのつながりを見渡します。経験同士の青い線は意味の近さで、太いほど近い組み合わせです。"
         action={
           <div className="flex items-center gap-1.5" aria-label="マップの拡大縮小">
             <button onClick={() => setZoom((value) => Math.max(0.75, value - 0.15))} className="rounded-lg bg-white/5 p-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="縮小する"><Minus size={16} /></button>
@@ -116,6 +156,9 @@ export default function ConnectionMap(props: Props) {
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-sky-300" /> 経験</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-fuchsia-300" /> 発見・傾向</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-300" /> アイデア</span>
+        {props.result?.signals?.embedding?.source === 'embedding' && (
+          <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-6 rounded bg-sky-300" /> 経験同士の意味の近さ（数字は類似度）</span>
+        )}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
@@ -140,9 +183,40 @@ export default function ConnectionMap(props: Props) {
                     <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.3" />
                   </linearGradient>
                 </defs>
-                {edges.map((edge, index) => (
-                  <line key={`${edge.from.id}-${edge.to.id}-${index}`} x1={edge.from.x} y1={edge.from.y} x2={edge.to.x} y2={edge.to.y} stroke="url(#map-line)" strokeWidth="0.22" strokeOpacity="0.65" />
-                ))}
+                {edges.map((edge, index) => {
+                  const similarity = edge.similarity ?? 0;
+                  const strokeWidth = edge.kind === 'semantic'
+                    ? 0.12 + Math.max(0, similarity) * 0.55
+                    : 0.22;
+                  return (
+                    <g key={`${edge.kind}-${edge.from.id}-${edge.to.id}-${index}`}>
+                      <line
+                        x1={edge.from.x}
+                        y1={edge.from.y}
+                        x2={edge.to.x}
+                        y2={edge.to.y}
+                        stroke={edge.kind === 'semantic' ? '#38bdf8' : 'url(#map-line)'}
+                        strokeWidth={strokeWidth}
+                        strokeOpacity={edge.kind === 'semantic' ? 0.35 + Math.max(0, similarity) * 0.55 : 0.65}
+                        strokeDasharray={edge.relation === 'distant' ? '1 1' : edge.relation === 'contrast' ? '2 0.7' : undefined}
+                      />
+                      {edge.kind === 'semantic' && typeof edge.similarity === 'number' && (
+                        <text
+                          x={(edge.from.x + edge.to.x) / 2}
+                          y={(edge.from.y + edge.to.y) / 2}
+                          fill="#bae6fd"
+                          fontSize="2.1"
+                          textAnchor="middle"
+                          paintOrder="stroke"
+                          stroke="#0b0b1a"
+                          strokeWidth="0.45"
+                        >
+                          {edge.similarity.toFixed(2)}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
               </svg>
               {nodes.map((node) => (
                 <button
@@ -169,6 +243,20 @@ export default function ConnectionMap(props: Props) {
                 <button onClick={() => setSelectedId(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={16} /></button>
               </div>
               <p className="text-sm leading-relaxed text-slate-300">{selected.detail}</p>
+              {selectedRelated.length > 0 && (
+                <div className="mt-4 rounded-2xl bg-sky-400/5 p-3 ring-1 ring-sky-300/10">
+                  <p className="text-xs font-medium text-sky-100">意味が近い経験</p>
+                  <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
+                    {selectedRelated.map((related) => (
+                      <li key={related.id} className="flex justify-between gap-3">
+                        <span className="line-clamp-1">{related.title}</span>
+                        <span className="shrink-0 text-sky-200">{related.similarity.toFixed(2)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[11px] text-slate-500">類似度は発見の正しさではありません。</p>
+                </div>
+              )}
               {selectedEvidence.length > 0 ? (
                 <EvidenceLinks evidence={selectedEvidence} />
               ) : (
