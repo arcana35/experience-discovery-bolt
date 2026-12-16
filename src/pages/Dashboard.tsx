@@ -84,8 +84,25 @@ export default function Dashboard(props: DashboardProps) {
             <div className="mt-4 flex flex-wrap gap-2.5">
               <button onClick={saveQuick} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"><Save size={16} /> その場で保存</button>
               <button onClick={props.onGoExperience} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-100 ring-1 ring-white/10 transition hover:bg-white/10"><Plus size={16} /> 詳しく記録する</button>
-              <button onClick={() => props.onLoadSamples() && setMessage('サンプル経験を入れました。発見するボタンから試せます。')} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 transition hover:bg-violet-400/20"><Sparkles size={16} /> サンプルで試す</button>
+              <button
+                onClick={() => {
+                  if (props.onLoadSamples()) {
+                    setMessage('固定サンプル6件を入れました。発見画面へ進みます。');
+                    props.onGoAnalysis();
+                  } else {
+                    setMessage('保存容量が足りないため、サンプルを入れられませんでした。');
+                  }
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 transition hover:bg-violet-400/20"
+              >
+                <Sparkles size={16} /> サンプルで1分デモ
+              </button>
             </div>
+            <ol className="mt-5 grid gap-2 text-xs text-slate-400 sm:grid-cols-4" aria-label="デモの流れ">
+              {['1. サンプルを入れる', '2. 分析を実行', '3. 発見の根拠を見る', '4. アイデアを選ぶ'].map((step) => (
+                <li key={step} className="rounded-xl bg-white/[0.03] px-3 py-2 ring-1 ring-white/5">{step}</li>
+              ))}
+            </ol>
           </div>
           <div className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs text-slate-400">
             <span>経験 {experiences.length}件</span><span>分析済み {analyzedCount}件</span>

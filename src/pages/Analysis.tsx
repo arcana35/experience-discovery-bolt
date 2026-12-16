@@ -19,6 +19,7 @@ interface Props {
   onFeedback: (discoveryId: string, feedback: DiscoveryFeedback) => void;
   onGoIdeas: () => void;
   onGoExperience: () => void;
+  onLoadSamples: () => boolean;
 }
 
 const KIND_STYLE: Record<string, string> = {
@@ -105,17 +106,22 @@ export default function Analysis(props: Props) {
 
       {props.experiences.length === 0 && (
         <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
-          <p className="text-sm text-slate-400">まず経験を記録してください。サンプルでも試せます。</p>
-          <button onClick={props.onGoExperience} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
-            経験を記録する <ArrowRight size={16} />
-          </button>
+          <p className="text-sm text-slate-400">まず経験を記録してください。初見デモでは固定サンプル6件から始められます。</p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+            <button onClick={props.onLoadSamples} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 hover:bg-violet-400/20">
+              <Sparkles size={16} /> サンプル6件を入れる
+            </button>
+            <button onClick={props.onGoExperience} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
+              経験を記録する <ArrowRight size={16} />
+            </button>
+          </div>
         </div>
       )}
 
       {props.experiences.length > 0 && props.analysis.status === 'idle' && (
         <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-10 text-center">
           <Sparkles className="mx-auto mb-3 text-sky-400/60" size={28} />
-          <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。「分析を実行する」を押してください。</p>
+          <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。「分析を実行する」を押すと、発見・根拠・シグナル・アイデアまで進めます。</p>
           <p className="mt-2 text-xs text-slate-500">{isAdaptionAnalysisConfigured ? '分析時だけブラウザ内でEmbeddingを計算し、初回は約135MBのモデル取得があります。その後、経験文とシグナル要約をAdaptionへ送ります。写真データは送りません。' : '発見とアイデアはデモ分析です。分析時だけブラウザ内でEmbeddingを計算し、初回は約135MBのモデル取得があります。経験文は外部へ送りません。'}</p>
         </div>
       )}
@@ -264,11 +270,14 @@ export default function Analysis(props: Props) {
                   )}
                   {discovery.signals && (
                     <div className="mt-4 rounded-2xl border border-white/5 bg-white/[0.02] px-3 py-3">
-                      <p className="text-xs font-medium text-slate-300">使ったシグナル</p>
+                      <p className="text-xs font-medium text-slate-300">なぜこの発見が出たか</p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                        下の材料は候補を選んだ理由です。発見が正しいことの証明ではありません。
+                      </p>
                       <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-400">
                         <li>根拠の経験：{discovery.signals.evidenceCount}件</li>
                         {discovery.signals.topicLabel && (
-                          <li>話題：{discovery.signals.topicLabel}</li>
+                          <li>話題のまとまり：{discovery.signals.topicLabel}</li>
                         )}
                         {typeof discovery.signals.relatedness === 'number' && (
                           <li>
@@ -283,13 +292,13 @@ export default function Analysis(props: Props) {
                           </li>
                         )}
                         {discovery.signals.emotion && (
-                          <li>感情：{discovery.signals.emotion}</li>
+                          <li>感情の推定：{discovery.signals.emotion}</li>
                         )}
                         {discovery.signals.timeTrend && (
-                          <li>時間の流れ：{discovery.signals.timeTrend}</li>
+                          <li>時系列の変化：{discovery.signals.timeTrend}</li>
                         )}
                         {discovery.signals.novelty && (
-                          <li>新しさ：{discovery.signals.novelty}</li>
+                          <li>いつもとの違い：{discovery.signals.novelty}</li>
                         )}
                       </ul>
                     </div>
