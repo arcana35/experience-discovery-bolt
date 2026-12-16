@@ -207,6 +207,7 @@ export default function App() {
               onFeedback={data.setFeedback}
               onGoIdeas={() => go('ideas')}
               onGoExperience={() => go('record')}
+              onLoadSamples={data.loadSamples}
             />
           )}
           {page === 'map' && (
