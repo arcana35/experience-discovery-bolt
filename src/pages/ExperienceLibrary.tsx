@@ -6,6 +6,7 @@ import {
   FOLLOW_UP_QUESTIONS,
   YES_NO_QUESTIONS,
   experienceCategories,
+  experienceSourceLabel,
   experienceText,
   experienceTitle,
   formatDate,
@@ -118,13 +119,16 @@ export default function ExperienceLibrary(props: Props) {
                     <img src={experience.photo.dataUrl} alt="" className="h-40 w-full object-cover" />
                   ) : (
                     <div className="flex h-24 items-end bg-gradient-to-br from-sky-500/15 via-violet-500/10 to-cyan-400/10 p-4">
-                      <span className="text-xs text-sky-200/70">自由記述の記録</span>
+                      <span className="text-xs text-sky-200/70">{experienceSourceLabel(experience)}の記録</span>
                     </div>
                   )}
                   <div className="p-5">
                     <div className="mb-2 flex flex-wrap gap-1.5">
                       <span className={`rounded-md px-2 py-0.5 text-[11px] ring-1 ${analyzed ? 'bg-emerald-400/10 text-emerald-200 ring-emerald-300/25' : 'bg-slate-400/10 text-slate-300 ring-slate-300/20'}`}>
                         {analyzed ? '分析済み' : '未分析'}
+                      </span>
+                      <span className="rounded-md bg-violet-400/10 px-2 py-0.5 text-[11px] text-violet-200 ring-1 ring-violet-300/25">
+                        {experienceSourceLabel(experience)}
                       </span>
                       {experienceCategories(experience).map((item) => (
                         <span key={item} className="rounded-md bg-sky-400/10 px-2 py-0.5 text-[11px] text-sky-200 ring-1 ring-sky-300/20">{item}</span>
@@ -161,7 +165,7 @@ export default function ExperienceLibrary(props: Props) {
             <div className="p-5 sm:p-7">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs text-slate-500">{formatDate(selected.date)} ・ {props.analyzedIds.has(selected.id) ? '分析済み' : '未分析'}</p>
+                  <p className="text-xs text-slate-500">{formatDate(selected.date)} ・ {experienceSourceLabel(selected)} ・ {props.analyzedIds.has(selected.id) ? '分析済み' : '未分析'}</p>
                   <h2 className="mt-1 text-xl font-semibold leading-relaxed text-white">{experienceTitle(selected)}</h2>
                 </div>
                 <button onClick={() => setSelectedId(null)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={18} /></button>
@@ -173,6 +177,15 @@ export default function ExperienceLibrary(props: Props) {
                 </div>
               )}
 
+              {selected.answers?.prompt && (
+                <section className="mt-5 rounded-2xl border border-cyan-400/20 bg-cyan-400/5 p-4">
+                  <h3 className="text-xs font-medium text-cyan-200">入力時の質問</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-200">{selected.answers.prompt}</p>
+                  {selected.answers.selectedOptions?.length ? (
+                    <p className="mt-2 text-xs text-slate-400">選択：{selected.answers.selectedOptions.join('、')}</p>
+                  ) : null}
+                </section>
+              )}
               {selected.body && <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-slate-200">{selected.body}</p>}
               {selected.photo?.description && (
                 <section className="mt-5"><h3 className="text-xs font-medium text-slate-400">写真の説明</h3><p className="mt-1 text-sm leading-relaxed text-slate-300">{selected.photo.description}</p></section>

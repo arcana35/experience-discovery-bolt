@@ -1,16 +1,40 @@
 import { useState } from 'react';
-import type { AnalysisResult, Experience, IdeaStatus } from '@/types/analysis';
+import type {
+  AnalysisResult,
+  Experience,
+  Idea,
+  IdeaFeedback,
+  IdeaFeedbackReason,
+  IdeaFeedbackVerdict,
+  IdeaPreferenceProfile,
+  IdeaStatus,
+} from '@/types/analysis';
+import {
+  IDEA_DIRECTION_LABEL,
+  IDEA_FEEDBACK_REASON_LABEL,
+  ideaPreferenceScore,
+} from '@/lib/ideaPreferences';
 import type { IdeaState } from '@/services/experienceStorage';
 import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
 import { experienceTitle } from '@/lib/experienceUtils';
-import { ArrowRight, Bookmark, Footprints, Lightbulb, X } from 'lucide-react';
+import { ArrowRight, Bookmark, Footprints, Heart, Lightbulb, RefreshCw, X } from 'lucide-react';
 
 interface Props {
   experiences: Experience[];
   result: AnalysisResult | null;
   ideaStates: Record<string, IdeaState>;
+  ideaFeedback: Record<string, IdeaFeedback>;
+  preferenceProfile: IdeaPreferenceProfile;
   onSetIdeaState: (ideaId: string, state: IdeaState) => void;
+  onSetIdeaFeedback: (
+    idea: Idea,
+    ideaId: string,
+    verdict: IdeaFeedbackVerdict,
+    reasons: IdeaFeedbackReason[],
+  ) => void;
+  onRegenerate: () => void;
+  regenerating: boolean;
   onGoAnalysis: () => void;
 }
 
@@ -21,6 +45,16 @@ const DIRECTION_LABEL = {
 } as const;
 
 const STATUSES: IdeaStatus[] = ['気になる', '挑戦予定', '実行中', '完了', '保留'];
+
+const VERDICTS: Array<{ id: IdeaFeedbackVerdict; label: string }> = [
+  { id: 'want', label: 'やってみたい' },
+  { id: 'slightly-off', label: '少し違う' },
+  { id: 'not-interested', label: '興味なし' },
+];
+
+const REASONS = Object.entries(IDEA_FEEDBACK_REASON_LABEL) as Array<
+  [IdeaFeedbackReason, string]
+>;
 
 export default function IdeaDiscovery(props: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -91,6 +125,81 @@ export default function IdeaDiscovery(props: Props) {
             </div>
           </div>
         )}
+        {idea.preferenceNote && (
+          <p className="rounded-xl border border-pink-400/20 bg-pink-400/5 px-4 py-3 text-xs leading-relaxed text-pink-100">
+            好みの反映：{idea.preferenceNote}
+          </p>
+        )}
+        <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
+            <Heart size={13} className="text-pink-300" /> このアイデアへの反応
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            反応は「最近の好み」として集計し、次回のアイデアの方向・難易度・並び順へ反映します。性格の判定には使いません。
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {VERDICTS.map((verdict) => {
+              const selected = props.ideaFeedback[ideaId]?.verdict === verdict.id;
+              return (
+                <button
+                  key={verdict.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    props.onSetIdeaFeedback(
+                      idea,
+                      ideaId,
+                      verdict.id,
+                      props.ideaFeedback[ideaId]?.reasons ?? [],
+                    )
+                  }
+                  className={`rounded-xl px-3 py-2 text-xs ring-1 transition ${
+                    selected
+                      ? 'bg-pink-400/20 text-pink-50 ring-pink-300/60'
+                      : 'bg-white/5 text-slate-300 ring-white/10 hover:text-white'
+                  }`}
+                >
+                  {verdict.label}
+                </button>
+              );
+            })}
+          </div>
+          {props.ideaFeedback[ideaId] && (
+            <div className="mt-3">
+              <p className="text-[11px] text-slate-500">理由（複数選べます）</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {REASONS.map(([reason, label]) => {
+                  const current = props.ideaFeedback[ideaId];
+                  const selected = current.reasons.includes(reason);
+                  return (
+                    <button
+                      key={reason}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        props.onSetIdeaFeedback(
+                          idea,
+                          ideaId,
+                          current.verdict,
+                          selected
+                            ? current.reasons.filter((item) => item !== reason)
+                            : [...current.reasons, reason],
+                        )
+                      }
+                      className={`rounded-full px-2.5 py-1 text-[11px] ring-1 transition ${
+                        selected
+                          ? 'bg-violet-400/25 text-violet-50 ring-violet-300/60'
+                          : 'bg-white/5 text-slate-400 ring-white/10 hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
         <div className="border-t border-white/5 pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -134,13 +243,57 @@ export default function IdeaDiscovery(props: Props) {
         title="アイデア"
         subtitle="発見をもとに、すぐ試せる案、新しい分野の案、意外な組み合わせの案を提案します。気に入ったものは保存して状態を変えられます。"
       />
-      <p className={`mb-6 rounded-2xl border px-4 py-3 text-xs ${result.source === 'api' ? 'border-emerald-400/20 bg-emerald-400/5 text-emerald-100' : 'border-amber-400/20 bg-amber-400/5 text-amber-100'}`}>
+      <p className={`mb-4 rounded-2xl border px-4 py-3 text-xs ${result.source === 'api' ? 'border-emerald-400/20 bg-emerald-400/5 text-emerald-100' : 'border-amber-400/20 bg-amber-400/5 text-amber-100'}`}>
         {result.source === 'api'
           ? 'Adaption接続済み分析のアイデアです。'
           : '現在はデモ分析のアイデアです。'}
       </p>
+      <section className="mb-6 rounded-3xl border border-pink-400/20 bg-pink-400/5 p-5" aria-label="最近の好み">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-3xl">
+            <h2 className="flex items-center gap-2 text-sm font-medium text-white">
+              <Heart size={16} className="text-pink-300" /> 最近の好み（フィードバック{props.preferenceProfile.feedbackCount}件）
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">{props.preferenceProfile.summary}</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
+              {props.preferenceProfile.likedDirections
+                .filter((item) => item.score > 0)
+                .map((item) => (
+                  <span key={item.direction} className="rounded-full bg-pink-400/10 px-2.5 py-1 text-pink-100 ring-1 ring-pink-300/25">
+                    好きな方向：{IDEA_DIRECTION_LABEL[item.direction]}
+                  </span>
+                ))}
+              {props.preferenceProfile.likedLabels.map((item) => (
+                <span key={item.label} className="rounded-full bg-violet-400/10 px-2.5 py-1 text-violet-100 ring-1 ring-violet-300/25">
+                  {item.label}
+                </span>
+              ))}
+              {props.preferenceProfile.preferredDifficulty && (
+                <span className="rounded-full bg-sky-400/10 px-2.5 py-1 text-sky-100 ring-1 ring-sky-300/25">
+                  合いやすい難易度：{props.preferenceProfile.preferredDifficulty}
+                </span>
+              )}
+            </div>
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+              これは直近の反応の集計で、性格の断定ではありません。反応するほど、次回のアイデアが今の好みに寄っていきます。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={props.onRegenerate}
+            disabled={props.regenerating}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-pink-500/25 transition hover:bg-pink-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw size={16} className={props.regenerating ? 'animate-spin' : ''} />
+            {props.regenerating ? '再生成中…' : '好みを反映して再生成'}
+          </button>
+        </div>
+      </section>
       <div className="grid gap-5 lg:grid-cols-2">
-        {result.ideas.map((idea, index) => {
+        {[...result.ideas]
+          .map((idea, index) => ({ idea, index, score: ideaPreferenceScore(idea, props.preferenceProfile) }))
+          .sort((a, b) => b.score - a.score || a.index - b.index)
+          .map(({ idea, index, score }) => {
           const ideaId = idea.id ?? `idea-${index}`;
           return (
             <Card key={ideaId} className="flex flex-col p-5 sm:p-6">
@@ -149,6 +302,11 @@ export default function IdeaDiscovery(props: Props) {
                   {idea.direction ? DIRECTION_LABEL[idea.direction] : `アイデア ${index + 1}`}
                 </span>
                 {idea.difficulty && <span className="rounded-md bg-slate-400/10 px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-slate-300/20">難易度：{idea.difficulty}</span>}
+                {props.preferenceProfile.feedbackCount > 0 && (
+                  <span className="rounded-md bg-pink-400/10 px-2 py-0.5 text-[11px] text-pink-200 ring-1 ring-pink-300/25">
+                    好みとの合いやすさ {score >= 1.5 ? '高' : score <= -1.5 ? '低' : '中'}
+                  </span>
+                )}
               </div>
               <button onClick={() => setSelectedId(ideaId)} className="text-left">
                 <h2 className="text-lg font-semibold leading-snug text-white hover:text-sky-100">{idea.title}</h2>

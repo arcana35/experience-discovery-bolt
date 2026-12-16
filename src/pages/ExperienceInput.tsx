@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Experience } from '@/types/analysis';
 import type { ExperienceInput as ExperienceInputData } from '@/hooks/useAppData';
 import PageHeader from '@/components/PageHeader';
 import ExperienceForm from '@/components/ExperienceForm';
+import InputModes from '@/components/InputModes';
+import { RECORD_MODES, type RecordMode } from '@/lib/recordModes';
 import { ArrowRight, BookOpen, Sparkles } from 'lucide-react';
 
 interface Props {
   experiences: Experience[];
   editing: Experience | null;
+  initialMode?: RecordMode;
   onAdd: (input: ExperienceInputData) => boolean;
   onUpdate: (id: string, input: ExperienceInputData) => boolean;
   onLoadSamples: () => boolean;
@@ -19,13 +22,17 @@ interface Props {
 export default function ExperienceInput(props: Props) {
   const [message, setMessage] = useState('');
   const [formKey, setFormKey] = useState(0);
+  const [mode, setMode] = useState<RecordMode>(props.initialMode ?? 'free-text');
 
-  const submit = (input: ExperienceInputData) => {
-    const saved = props.editing
-      ? props.onUpdate(props.editing.id, input)
-      : props.onAdd(input);
+  useEffect(() => {
+    if (props.initialMode) setMode(props.initialMode);
+  }, [props.initialMode]);
+
+  const submitEdit = (input: ExperienceInputData) => {
+    if (!props.editing) return false;
+    const saved = props.onUpdate(props.editing.id, input);
     if (saved) {
-      setMessage(props.editing ? '経験を更新しました。' : '経験を保存しました。');
+      setMessage('経験を更新しました。');
       props.onDoneEditing();
       setFormKey((value) => value + 1);
     }
@@ -37,7 +44,11 @@ export default function ExperienceInput(props: Props) {
       <PageHeader
         icon={<BookOpen size={20} />}
         title={props.editing ? '経験を編集' : '経験を記録'}
-        subtitle="自由記述を中心に、写真、簡単な質問、選択肢、評価から記録できます。すべてを埋める必要はありません。"
+        subtitle={
+          props.editing
+            ? '詳しい入力で編集できます。元の入力方式は記録に残ります。'
+            : '入力方式を選んでください。自由記述、写真、選択式質問、Yes/No質問を分けて記録できます。'
+        }
         action={
           <div className="flex flex-wrap gap-2">
             <button
@@ -65,14 +76,51 @@ export default function ExperienceInput(props: Props) {
           </button>
         </p>
       )}
-      <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-7">
-        <ExperienceForm
-          key={`${props.editing?.id ?? 'new'}-${formKey}`}
-          initial={props.editing}
-          onSubmit={submit}
-          onCancel={props.editing ? props.onDoneEditing : undefined}
-        />
-      </div>
+
+      {props.editing ? (
+        <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-7">
+          <ExperienceForm
+            key={`${props.editing.id}-${formKey}`}
+            initial={props.editing}
+            onSubmit={submitEdit}
+            onCancel={props.onDoneEditing}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="tablist" aria-label="入力方式">
+            {RECORD_MODES.map((item) => {
+              const selected = mode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setMode(item.id)}
+                  className={`rounded-3xl border p-4 text-left transition ${
+                    selected
+                      ? 'border-sky-300/50 bg-sky-400/10 shadow-[0_0_24px_rgba(56,189,248,.15)]'
+                      : 'border-white/5 bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <item.icon size={20} className={selected ? 'text-sky-300' : 'text-slate-500'} />
+                  <span className="mt-2 block text-sm font-medium text-white">{item.label}</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-slate-400">{item.description}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-7">
+            <InputModes
+              key={mode}
+              mode={mode}
+              experiences={props.experiences}
+              onAdd={props.onAdd}
+              onSaved={setMessage}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

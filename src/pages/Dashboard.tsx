@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { AnalysisResult, Experience, ExperiencePhoto } from '@/types/analysis';
 import type { ExperienceInput } from '@/hooks/useAppData';
 import PhotoPicker from '@/components/PhotoPicker';
+import { RECORD_MODES, type RecordMode } from '@/lib/recordModes';
 import SignalOverview from '@/components/SignalOverview';
 import { buildAnalysisSignals } from '@/lib/analysisSignals';
 import { experienceCategories, experienceTitle, formatDate } from '@/lib/experienceUtils';
@@ -13,7 +14,7 @@ interface DashboardProps {
   analyzedCount: number;
   onAdd: (input: ExperienceInput) => boolean;
   onLoadSamples: () => boolean;
-  onGoExperience: () => void;
+  onGoExperience: (mode?: RecordMode) => void;
   onGoLibrary: () => void;
   onGoAnalysis: () => void;
   onGoIdeas: () => void;
@@ -83,7 +84,7 @@ export default function Dashboard(props: DashboardProps) {
             {message && <p className="mt-3 rounded-xl bg-white/5 px-3 py-2 text-xs text-slate-300">{message}</p>}
             <div className="mt-4 flex flex-wrap gap-2.5">
               <button onClick={saveQuick} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-sky-500/25 transition hover:bg-sky-400"><Save size={16} /> その場で保存</button>
-              <button onClick={props.onGoExperience} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-100 ring-1 ring-white/10 transition hover:bg-white/10"><Plus size={16} /> 詳しく記録する</button>
+              <button onClick={() => props.onGoExperience('free-text')} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-100 ring-1 ring-white/10 transition hover:bg-white/10"><Plus size={16} /> 詳しく記録する</button>
               <button
                 onClick={() => {
                   if (props.onLoadSamples()) {
@@ -97,6 +98,21 @@ export default function Dashboard(props: DashboardProps) {
               >
                 <Sparkles size={16} /> サンプルで1分デモ
               </button>
+            </div>
+            <div className="mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="入力方式を選んで記録">
+              {RECORD_MODES.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => props.onGoExperience(item.id)}
+                  className="flex items-center gap-3 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3 text-left transition hover:border-sky-300/40 hover:bg-sky-400/10"
+                >
+                  <item.icon size={18} className="shrink-0 text-sky-300" />
+                  <span>
+                    <span className="block text-sm font-medium text-white">{item.label}</span>
+                    <span className="block text-[11px] text-slate-400">{item.description}</span>
+                  </span>
+                </button>
+              ))}
             </div>
             <ol className="mt-5 grid gap-2 text-xs text-slate-400 sm:grid-cols-4" aria-label="デモの流れ">
               {['1. サンプルを入れる', '2. 分析を実行', '3. 発見の根拠を見る', '4. アイデアを選ぶ'].map((step) => (
