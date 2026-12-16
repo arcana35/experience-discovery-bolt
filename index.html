@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ccircle cx=%2750%27 cy=%2750%27 r=%2742%27 fill=%27%2338bdf8%27/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title data-default>2026 — Experience Discovery AI</title>
     <meta property="og:image" content="https://bolt.new/static/og_default.png" />
@@ -30,6 +30,7 @@
         }
         window.addEventListener('error', function (event) {
           var target = event.target || {};
+          if (target.tagName && target.tagName !== 'SCRIPT') return;
           var resource = target.src || target.href || '';
           show('error: ' + (event.message || 'resource load error') + '\n' + (event.filename || resource || '') + ':' + (event.lineno || '') + '\ntag: ' + (target.tagName || 'window'));
         }, true);
