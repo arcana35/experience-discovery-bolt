@@ -3,6 +3,7 @@ import type {
   Discovery,
   Experience,
   Idea,
+  DiscoveryFeedbackSummary,
   IdeaPreferenceProfile,
 } from '@/types/analysis';
 import {
@@ -51,6 +52,8 @@ export interface AnalyzeOptions {
   onProgress?: (progress: AnalysisProgress) => void;
   /** アイデアフィードバックから作った最近の好み */
   preferenceProfile?: IdeaPreferenceProfile;
+  /** 前回発見への反応。同じ仮説の繰り返しを避ける材料 */
+  discoveryFeedback?: DiscoveryFeedbackSummary;
 }
 
 /**
@@ -145,18 +148,18 @@ export async function analyzeExperiences(
 
   if (isAdaptionAnalysisConfigured) {
     try {
-      return await callApi(experiences, signals, options.signal, options.preferenceProfile);
+      return await callApi(experiences, signals, options.signal, options.preferenceProfile, options.discoveryFeedback);
     } catch (error) {
       if (isAbortError(error) || options.signal?.aborted) throw error;
       console.warn(
         '[analysisService] API呼び出しに失敗しました。モック結果にフォールバックします。',
         error,
       );
-      return buildMockAnalysis(experiences, signals, options.preferenceProfile);
+      return buildMockAnalysis(experiences, signals, options.preferenceProfile, options.discoveryFeedback);
     }
   }
 
-  return buildMockAnalysis(experiences, signals, options.preferenceProfile);
+  return buildMockAnalysis(experiences, signals, options.preferenceProfile, options.discoveryFeedback);
 }
 
 /**
@@ -271,6 +274,7 @@ async function callApi(
   signals: ReturnType<typeof buildAnalysisSignals>,
   externalSignal?: AbortSignal,
   preferenceProfile?: IdeaPreferenceProfile,
+  discoveryFeedback?: DiscoveryFeedbackSummary,
 ): Promise<AnalysisResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -287,6 +291,7 @@ async function callApi(
         ideaPreferences: preferenceProfile
           ? preferenceSummaryForApi(preferenceProfile)
           : undefined,
+        discoveryFeedback,
       }),
       signal: controller.signal,
     });
