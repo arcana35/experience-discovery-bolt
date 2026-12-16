@@ -233,8 +233,10 @@ export default function App() {
               experiences={data.experiences}
               result={analysisResult}
               analyzedCount={data.analyzedExperienceIds.size}
+              staleExperienceCount={data.staleExperienceCount}
               onAdd={data.addExperience}
               onLoadSamples={data.loadSamples}
+              onLoadSamplesAndAnalyze={data.loadSamplesAndAnalyze}
               onGoExperience={(mode) => {
                 if (mode) setRecordMode(mode);
                 setEditing(null);
@@ -272,12 +274,14 @@ export default function App() {
               experiences={data.experiences}
               analysis={data.analysis}
               feedback={data.discoveryFeedback}
+              staleExperienceCount={data.staleExperienceCount}
               onRun={data.runAnalysis}
               onCancel={data.cancelAnalysis}
               onFeedback={data.setFeedback}
               onGoIdeas={() => go('ideas')}
               onGoExperience={() => go('record')}
               onLoadSamples={data.loadSamples}
+              onLoadSamplesAndAnalyze={data.loadSamplesAndAnalyze}
             />
           )}
           {(page === 'map' || page === 'space') && (
