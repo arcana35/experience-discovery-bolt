@@ -118,7 +118,7 @@ export default function ExperienceLibrary(props: Props) {
                   {experience.photo ? (
                     <img src={experience.photo.dataUrl} alt="" className="h-40 w-full object-cover" />
                   ) : (
-                    <div className="flex h-24 items-end bg-gradient-to-br from-sky-500/15 via-violet-500/10 to-cyan-400/10 p-4">
+                    <div className="flex h-24 items-end bg-[#10233f] p-4">
                       <span className="text-xs text-sky-200/70">{experienceSourceLabel(experience)}の記録</span>
                     </div>
                   )}

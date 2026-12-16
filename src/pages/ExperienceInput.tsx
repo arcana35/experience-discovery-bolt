@@ -99,7 +99,7 @@ export default function ExperienceInput(props: Props) {
                   onClick={() => setMode(item.id)}
                   className={`rounded-3xl border p-4 text-left transition ${
                     selected
-                      ? 'border-sky-300/50 bg-sky-400/10 shadow-[0_0_24px_rgba(56,189,248,.15)]'
+                      ? 'border-sky-300/50 bg-sky-400/10'
                       : 'border-white/5 bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.05]'
                   }`}
                 >

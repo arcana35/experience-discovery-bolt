@@ -24,7 +24,7 @@ export default function AdaptationComparison({
           <span className="mb-4 inline-flex rounded-md bg-slate-400/10 px-2.5 py-1 text-[11px] font-medium text-slate-300 ring-1 ring-slate-300/20">初期出力</span>
           <p className="text-sm leading-relaxed text-slate-300">{comparison.original}</p>
         </Card>
-        <div className="rounded-3xl border border-sky-400/25 bg-gradient-to-br from-sky-400/10 to-cyan-400/5 p-6 shadow-[0_0_30px_rgba(56,189,248,0.08)]">
+        <div className="rounded-3xl border border-white/10 bg-[#0d1730] p-6">
           <span className="mb-4 inline-flex rounded-md bg-sky-400/15 px-2.5 py-1 text-[11px] font-medium text-sky-200 ring-1 ring-sky-300/30">改善後の出力</span>
           <p className="text-sm leading-relaxed text-slate-100">{comparison.improved}</p>
         </div>
@@ -57,7 +57,7 @@ export default function AdaptationComparison({
                   <span className="text-xs font-medium text-amber-200">{item.score}</span>
                 </div>
                 <div className="h-2 overflow-hidden rounded-full bg-white/5">
-                  <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-700" style={{ width: `${item.score}%` }} />
+                  <div className="h-full rounded-full bg-sky-400 transition-all duration-700" style={{ width: `${item.score}%` }} />
                 </div>
               </div>
             ))}

@@ -54,7 +54,7 @@ export default function Dashboard(props: DashboardProps) {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <section className="rounded-[2rem] border border-white/10 bg-gradient-to-br from-[#101b36] via-[#0d1730] to-[#160f2d] px-5 py-7 sm:px-8">
+      <section className="rounded-[2rem] border border-white/10 bg-[#0d1730] px-5 py-7 sm:px-8">
         <h1 className="text-2xl font-semibold leading-snug text-white sm:text-3xl">
           経験から、つながりを見つける。
         </h1>
