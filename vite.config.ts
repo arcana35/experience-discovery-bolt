@@ -15,10 +15,16 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    strictPort: true,
+    // BoltのプレビューはWebContainer系ホスト名経由でアクセスするため、
+    // ViteのHostチェックで403にならないよう許可する（開発用設定）。
+    allowedHosts: ['.webcontainer-api.io', '.local-credentialless.webcontainer-api.io'],
   },
   preview: {
     host: '0.0.0.0',
     port: 5173,
+    strictPort: true,
+    allowedHosts: ['.webcontainer-api.io', '.local-credentialless.webcontainer-api.io'],
   },
   optimizeDeps: {
     exclude: ['lucide-react'],
