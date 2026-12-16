@@ -56,7 +56,11 @@ export default function SignalOverview({
           </p>
         </div>
         <span className="rounded-full bg-white/5 px-3 py-1 text-[11px] text-slate-400 ring-1 ring-white/10">
-          軽量シグナル
+          {signals.embedding?.source === 'embedding'
+            ? 'Embedding＋軽量シグナル'
+            : signals.embedding?.source === 'fallback'
+              ? 'Embedding失敗・軽量判定'
+              : '軽量シグナル'}
         </span>
       </div>
 
@@ -172,13 +176,16 @@ export default function SignalOverview({
                     </div>
                     <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">
                       {topic.keywords.slice(0, 5).join('・') || 'カテゴリ中心'}
+                      {typeof topic.averageSimilarity === 'number'
+                        ? `・平均の意味の近さ ${topic.averageSimilarity.toFixed(2)}`
+                        : ''}
                     </p>
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="mt-4 text-sm leading-relaxed text-slate-500">
-                仮の話題を作る材料がまだ少なめです。
+                話題を作る材料がまだ少なめです。
               </p>
             )}
           </article>
