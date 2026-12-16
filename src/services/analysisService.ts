@@ -3,7 +3,12 @@ import type {
   Discovery,
   Experience,
   Idea,
+  IdeaPreferenceProfile,
 } from '@/types/analysis';
+import {
+  applyPreferencesToIdeas,
+  preferenceSummaryForApi,
+} from '@/lib/ideaPreferences';
 import { buildMockAnalysis } from '@/data/mockAnalysis';
 import {
   attachSignalsToDiscoveries,
@@ -44,6 +49,8 @@ export interface AnalysisProgress {
 export interface AnalyzeOptions {
   signal?: AbortSignal;
   onProgress?: (progress: AnalysisProgress) => void;
+  /** アイデアフィードバックから作った最近の好み */
+  preferenceProfile?: IdeaPreferenceProfile;
 }
 
 /**
@@ -138,18 +145,18 @@ export async function analyzeExperiences(
 
   if (isAdaptionAnalysisConfigured) {
     try {
-      return await callApi(experiences, signals, options.signal);
+      return await callApi(experiences, signals, options.signal, options.preferenceProfile);
     } catch (error) {
       if (isAbortError(error) || options.signal?.aborted) throw error;
       console.warn(
         '[analysisService] API呼び出しに失敗しました。モック結果にフォールバックします。',
         error,
       );
-      return buildMockAnalysis(experiences, signals);
+      return buildMockAnalysis(experiences, signals, options.preferenceProfile);
     }
   }
 
-  return buildMockAnalysis(experiences, signals);
+  return buildMockAnalysis(experiences, signals, options.preferenceProfile);
 }
 
 /**
@@ -172,6 +179,7 @@ function toApiExperience(experience: Experience) {
       : undefined,
     answers: experience.answers,
     ratings: experience.ratings,
+    sourceType: experience.sourceType,
     createdAt: experience.createdAt,
   };
 }
@@ -262,6 +270,7 @@ async function callApi(
   experiences: Experience[],
   signals: ReturnType<typeof buildAnalysisSignals>,
   externalSignal?: AbortSignal,
+  preferenceProfile?: IdeaPreferenceProfile,
 ): Promise<AnalysisResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
@@ -274,13 +283,20 @@ async function callApi(
       body: JSON.stringify({
         experiences: experiences.map(toApiExperience),
         signals,
+        // 好み要約だけを渡す。性格判定には使わない指示をサーバー側でも付ける。
+        ideaPreferences: preferenceProfile
+          ? preferenceSummaryForApi(preferenceProfile)
+          : undefined,
       }),
       signal: controller.signal,
     });
     if (!res.ok) {
       throw new Error(`API error: ${res.status}`);
     }
-    return normalizeApiResult(await res.json(), experiences, signals);
+    const result = normalizeApiResult(await res.json(), experiences, signals);
+    return preferenceProfile
+      ? { ...result, ideas: applyPreferencesToIdeas(result.ideas, preferenceProfile) }
+      : result;
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener('abort', handleAbort);

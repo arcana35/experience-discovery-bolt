@@ -2,13 +2,17 @@ import type {
   AnalysisResult,
   DiscoveryFeedback,
   Experience,
+  IdeaFeedback,
   IdeaStatus,
 } from '@/types/analysis';
+import type { YesNoSignal } from '@/lib/inputQuestions';
 
 const EXPERIENCES_KEY = 'eda2026:experiences';
 const ANALYSIS_KEY = 'eda2026:analysis-result';
 const FEEDBACK_KEY = 'eda2026:discovery-feedback';
 const IDEA_STATE_KEY = 'eda2026:idea-state';
+const IDEA_FEEDBACK_KEY = 'eda2026:idea-feedback';
+const YES_NO_SIGNAL_KEY = 'eda2026:yesno-signals';
 
 export interface IdeaState {
   saved: boolean;
@@ -115,9 +119,30 @@ export function saveIdeaStates(value: Record<string, IdeaState>): boolean {
   return writeJson(IDEA_STATE_KEY, value);
 }
 
+export function loadIdeaFeedback(): Record<string, IdeaFeedback> {
+  const value = readJson<Record<string, IdeaFeedback>>(IDEA_FEEDBACK_KEY, {});
+  return value && typeof value === 'object' ? value : {};
+}
+
+export function saveIdeaFeedback(
+  value: Record<string, IdeaFeedback>,
+): boolean {
+  return writeJson(IDEA_FEEDBACK_KEY, value);
+}
+
+/** Yes/NoでNo・分からないだった回答。経験としては保存せず、好み信号として軽く残す。 */
+export function loadYesNoSignals(): YesNoSignal[] {
+  const value = readJson<YesNoSignal[]>(YES_NO_SIGNAL_KEY, []);
+  return Array.isArray(value) ? value : [];
+}
+
+export function saveYesNoSignals(value: YesNoSignal[]): boolean {
+  return writeJson(YES_NO_SIGNAL_KEY, value.slice(-100));
+}
+
 export function clearAllData(): void {
   try {
-    [EXPERIENCES_KEY, ANALYSIS_KEY, FEEDBACK_KEY, IDEA_STATE_KEY].forEach(
+    [EXPERIENCES_KEY, ANALYSIS_KEY, FEEDBACK_KEY, IDEA_STATE_KEY, IDEA_FEEDBACK_KEY, YES_NO_SIGNAL_KEY].forEach(
       (key) => localStorage.removeItem(key),
     );
   } catch {
