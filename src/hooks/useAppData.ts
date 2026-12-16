@@ -4,18 +4,23 @@ import type {
   AnalysisResult,
   DiscoveryFeedback,
   Experience,
+  Idea,
+  IdeaFeedback,
   IdeaStatus,
 } from '@/types/analysis';
+import { buildIdeaPreferenceProfile } from '@/lib/ideaPreferences';
 import {
   clearAllData,
   createId,
   loadAnalysisResult,
   loadDiscoveryFeedback,
   loadExperiences,
+  loadIdeaFeedback,
   loadIdeaStates,
   saveAnalysisResult,
   saveDiscoveryFeedback,
   saveExperiences,
+  saveIdeaFeedback,
   saveIdeaStates,
   type IdeaState,
 } from '@/services/experienceStorage';
@@ -53,6 +58,13 @@ function useAppData() {
   >(() => loadDiscoveryFeedback());
   const [ideaStates, setIdeaStates] = useState<Record<string, IdeaState>>(() =>
     loadIdeaStates(),
+  );
+  const [ideaFeedback, setIdeaFeedbackState] = useState<
+    Record<string, IdeaFeedback>
+  >(() => loadIdeaFeedback());
+  const ideaPreferenceProfile = useMemo(
+    () => buildIdeaPreferenceProfile(ideaFeedback),
+    [ideaFeedback],
   );
   const [storageError, setStorageError] = useState('');
   const analysisAbortRef = useRef<AbortController | null>(null);
@@ -134,6 +146,7 @@ function useAppData() {
     try {
       const result = await analyzeWithRetry(experiences, {
         signal: controller.signal,
+        preferenceProfile: ideaPreferenceProfile,
         onProgress: (progress) => {
           if (!controller.signal.aborted) {
             setAnalysis({ status: 'loading', progress });
@@ -186,6 +199,32 @@ function useAppData() {
     setIdeaState(ideaId, { saved: true, status });
   };
 
+  const setIdeaFeedback = (
+    idea: Idea,
+    ideaId: string,
+    verdict: IdeaFeedback['verdict'],
+    reasons: IdeaFeedback['reasons'],
+  ) => {
+    const next: Record<string, IdeaFeedback> = {
+      ...ideaFeedback,
+      [ideaId]: {
+        ideaId,
+        ideaTitle: idea.title,
+        verdict,
+        reasons,
+        direction: idea.direction,
+        difficulty: idea.difficulty,
+        featureLabels: idea.featureLabels ?? [],
+        updatedAt: new Date().toISOString(),
+      },
+    };
+    setIdeaFeedbackState(next);
+    saveIdeaFeedback(next);
+  };
+
+  /** 好みを反映してアイデアを再生成する（分析の再実行） */
+  const regenerateIdeas = () => runAnalysis();
+
   const clearData = () => {
     analysisAbortRef.current?.abort();
     clearAllData();
@@ -197,6 +236,7 @@ function useAppData() {
     setAnalysis({ status: 'idle' });
     setDiscoveryFeedback({});
     setIdeaStates({});
+    setIdeaFeedbackState({});
     setStorageError('');
   };
 
@@ -206,6 +246,8 @@ function useAppData() {
     comparison,
     discoveryFeedback,
     ideaStates,
+    ideaFeedback,
+    ideaPreferenceProfile,
     analyzedExperienceIds,
     storageError,
     addExperience,
@@ -217,6 +259,8 @@ function useAppData() {
     setFeedback,
     setIdeaState,
     setIdeaStatus,
+    setIdeaFeedback,
+    regenerateIdeas,
     clearData,
   };
 }
