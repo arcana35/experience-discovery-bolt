@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type {
   AdaptationComparison,
   AnalysisResult,
@@ -19,13 +19,17 @@ import {
   saveIdeaStates,
   type IdeaState,
 } from '@/services/experienceStorage';
-import { analyzeWithRetry } from '@/services/analysisService';
+import {
+  analyzeWithRetry,
+  type AnalysisProgress,
+} from '@/services/analysisService';
+import { clearEmbeddingCache } from '@/services/embeddingService';
 import { buildMockComparison } from '@/data/mockAnalysis';
 import { createSampleExperiences } from '@/data/sampleExperiences';
 
 type AnalysisState =
   | { status: 'idle' }
-  | { status: 'loading' }
+  | { status: 'loading'; progress: AnalysisProgress }
   | { status: 'done'; result: AnalysisResult }
   | { status: 'error'; message: string };
 
@@ -51,6 +55,10 @@ function useAppData() {
     loadIdeaStates(),
   );
   const [storageError, setStorageError] = useState('');
+  const analysisAbortRef = useRef<AbortController | null>(null);
+  const previousResultRef = useRef<AnalysisResult | null>(
+    analysis.status === 'done' ? analysis.result : null,
+  );
 
   const analyzedExperienceIds = useMemo(() => {
     if (analysis.status !== 'done') return new Set<string>();
@@ -111,21 +119,55 @@ function useAppData() {
   };
 
   const runAnalysis = async () => {
-    setAnalysis({ status: 'loading' });
+    if (analysis.status === 'done') {
+      previousResultRef.current = analysis.result;
+    }
+    const controller = new AbortController();
+    analysisAbortRef.current = controller;
+    setAnalysis({
+      status: 'loading',
+      progress: {
+        stage: 'reading',
+        message: '経験を読み取っています。',
+      },
+    });
     try {
-      const result = await analyzeWithRetry(experiences);
+      const result = await analyzeWithRetry(experiences, {
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (!controller.signal.aborted) {
+            setAnalysis({ status: 'loading', progress });
+          }
+        },
+      });
+      previousResultRef.current = result;
       setAnalysis({ status: 'done', result });
       if (!saveAnalysisResult(result)) {
         setStorageError(
           '分析結果をブラウザへ保存できませんでした。画面を閉じると結果が消える場合があります。',
         );
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        const previous = previousResultRef.current;
+        setAnalysis(
+          previous ? { status: 'done', result: previous } : { status: 'idle' },
+        );
+        return;
+      }
       setAnalysis({
         status: 'error',
         message: '分析に失敗しました。もう一度お試しください。',
       });
+    } finally {
+      if (analysisAbortRef.current === controller) {
+        analysisAbortRef.current = null;
+      }
     }
+  };
+
+  const cancelAnalysis = () => {
+    analysisAbortRef.current?.abort();
   };
 
   const setFeedback = (discoveryId: string, feedback: DiscoveryFeedback) => {
@@ -145,7 +187,12 @@ function useAppData() {
   };
 
   const clearData = () => {
+    analysisAbortRef.current?.abort();
     clearAllData();
+    void clearEmbeddingCache().catch(() => {
+      // Embeddingキャッシュ削除に失敗しても、経験データ削除は完了として扱う。
+    });
+    previousResultRef.current = null;
     setExperiences([]);
     setAnalysis({ status: 'idle' });
     setDiscoveryFeedback({});
@@ -166,6 +213,7 @@ function useAppData() {
     deleteExperience,
     loadSamples,
     runAnalysis,
+    cancelAnalysis,
     setFeedback,
     setIdeaState,
     setIdeaStatus,
