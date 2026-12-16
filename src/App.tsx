@@ -9,6 +9,7 @@ import ConnectionMap from '@/pages/ConnectionMap';
 import IdeaDiscovery from '@/pages/IdeaDiscovery';
 import AdaptationComparison from '@/pages/AdaptationComparison';
 import Settings from '@/pages/Settings';
+import type { RecordMode } from '@/lib/recordModes';
 import { isAdaptionAnalysisConfigured } from '@/services/analysisService';
 import {
   BookOpen,
@@ -53,6 +54,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [editing, setEditing] = useState<Experience | null>(null);
+  const [recordMode, setRecordMode] = useState<RecordMode>('free-text');
   const data = useAppData();
   const analysisResult =
     data.analysis.status === 'done' ? data.analysis.result : null;
@@ -170,7 +172,11 @@ export default function App() {
               analyzedCount={data.analyzedExperienceIds.size}
               onAdd={data.addExperience}
               onLoadSamples={data.loadSamples}
-              onGoExperience={() => go('record')}
+              onGoExperience={(mode) => {
+                if (mode) setRecordMode(mode);
+                setEditing(null);
+                go('record');
+              }}
               onGoLibrary={() => go('library')}
               onGoAnalysis={() => go('discoveries')}
               onGoIdeas={() => go('ideas')}
@@ -180,6 +186,7 @@ export default function App() {
             <ExperienceInputPage
               experiences={data.experiences}
               editing={editing}
+              initialMode={recordMode}
               onAdd={data.addExperience}
               onUpdate={data.updateExperience}
               onLoadSamples={data.loadSamples}
@@ -222,7 +229,12 @@ export default function App() {
               experiences={data.experiences}
               result={analysisResult}
               ideaStates={data.ideaStates}
+              ideaFeedback={data.ideaFeedback}
+              preferenceProfile={data.ideaPreferenceProfile}
               onSetIdeaState={data.setIdeaState}
+              onSetIdeaFeedback={data.setIdeaFeedback}
+              onRegenerate={data.regenerateIdeas}
+              regenerating={data.analysis.status === 'loading'}
               onGoAnalysis={() => go('discoveries')}
             />
           )}
