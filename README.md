@@ -35,17 +35,29 @@ npm run build
 
 ## デモ範囲・未接続
 
-- 発見とアイデアはデモ分析です。Adaption Responses APIにはまだ接続していません。
+- 既定では発見とアイデアはデモ分析です。Adaption接続設定を有効にし、サーバー側にAPIキーが入った場合だけAdaption Responses APIを使います。
 - 感情は評価と文章中の手がかりからの推定です。感情モデルはまだ導入していません。
-- 写真分析とAI追加質問はデモ表示です。外部AIへ写真や文章を送信していません。
+- 写真分析とAI追加質問はデモ表示です。写真データ自体は外部AIへ送信しません。
 - 改善比較の評価はデモデータです。
 - ログイン、外部データベース、公開デプロイは含みません。
 
-分析処理は `src/services/analysisService.ts` に分けているため、後からAdaption Responses APIへ差し替えられます。APIキーをフロントエンドやGitHubへ置かないでください。
+分析処理は `src/services/analysisService.ts`、Adaption接続はVercel Function `api/analyze.ts` に分けています。APIキーをフロントエンドやGitHubへ置かないでください。
+
+## Adaption接続
+
+Vercelのプロジェクト設定で、次の環境変数を設定します。`.env.example` は名前の見本で、実際のキーを書く場所ではありません。
+
+- `ADAPTION_API_KEY`: サーバー側だけで使うAdaption APIキー
+- `ADAPTION_MODEL`: 任意。未設定時は `qwen3.5-397b`
+- `VITE_ADAPTION_ANALYSIS_ENABLED`: キー設定後に `true`。これは秘密情報ではなく、ブラウザが `/api/analyze` を呼ぶためのスイッチです
+
+`VITE_ADAPTION_ANALYSIS_ENABLED` が未設定・`false` の間は、ブラウザは `/api/analyze` を呼ばずデモ分析だけを使います。`true` でも `ADAPTION_API_KEY` が未設定ならサーバーは503を返し、画面は自動的にデモ分析へ戻ります。ローカルVite開発、Adaption側の失敗、壊れたJSON応答でも同じくデモ分析へ戻ります。
+
+接続が有効な分析では、経験のタイトル・本文・日付・カテゴリ・写真説明文・回答・評価と、ローカル計算した分析シグナル要約（意味の近さ、話題、感情推定、時系列、新しさ）を、サーバー経由でAdaptionへ送ります。写真のdataUrl、ファイル名、Embeddingベクトル自体、APIキーは送りません。発見の根拠IDは入力経験に存在するものだけを残し、性格・能力を断定しない仮説として表示します。
 
 ## 保存とプライバシー
 
-経験、写真、分析結果、発見への反応、アイデアの状態はブラウザの `localStorage` に、EmbeddingベクトルはIndexedDBに保存されます。写真はブラウザ内で縮小して保存し、外部送信しません。写真や顔から感情は推測せず、感情シグナルは本人の評価と文章中の手がかりだけから推定します。性格や能力の判定には使いません。
+経験、写真、分析結果、発見への反応、アイデアの状態はブラウザの `localStorage` に、EmbeddingベクトルはIndexedDBに保存されます。写真はブラウザ内で縮小して保存し、写真データ自体は外部送信しません。Adaption接続が有効な場合だけ、上記の経験テキストとシグナル要約がサーバー経由でAdaptionへ送られます。写真や顔から感情は推測せず、感情シグナルは本人の評価と文章中の手がかりだけから推定します。性格や能力の判定には使いません。
 
 
 ## Embedding
@@ -66,4 +78,4 @@ Embeddingベクトルは `localStorage` ではなくIndexedDBへキャッシュ�
 
 ### プライバシー上の区別
 
-初回に発生する通信は、Hugging FaceからEmbeddingモデルファイルを取得するためのものです。経験文、写真、回答を外部APIへ送信する通信ではありません。Embedding計算はブラウザ内のWeb Workerで行います。
+Embeddingの初回通信は、Hugging Faceからモデルファイルを取得するためのものです。その通信では経験文、写真、回答を送信しません。Embedding計算はブラウザ内のWeb Workerで行います。Adaption接続が有効な場合の経験テキスト送信は、それとは別の通信です。
