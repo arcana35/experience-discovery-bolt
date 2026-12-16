@@ -8,6 +8,7 @@ import type {
   SignalConfidence,
   TopicCluster,
 } from '@/types/analysis';
+import { projectEmbeddings } from '@/lib/vectorProjection';
 import {
   experienceCategories,
   experienceTitle,
@@ -263,6 +264,12 @@ export function buildEmbeddingComputation(
       distantPairs,
       contrastPairs,
       relatedByExperience,
+      projection: projectEmbeddings(
+        usable
+          .map((experience) => embeddingById.get(experience.id))
+          .filter((e): e is ExperienceEmbedding => Boolean(e)),
+        topics,
+      ),
     },
     topics,
     novelty,

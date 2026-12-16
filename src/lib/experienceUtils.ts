@@ -59,6 +59,22 @@ export const FOLLOW_UP_QUESTIONS = [
   },
 ] as const;
 
+export const SOURCE_LABEL: Record<string, string> = {
+  text: '自由記述',
+  photo: '写真分析',
+  mixed: '写真＋自由記述',
+  choice: '選択式質問',
+  'yes-no': 'Yes/No質問',
+};
+
+export function experienceSourceLabel(experience: Experience): string {
+  if (experience.sourceType && SOURCE_LABEL[experience.sourceType]) {
+    return SOURCE_LABEL[experience.sourceType];
+  }
+  if (experience.photo) return '写真分析';
+  return '自由記述';
+}
+
 export function experienceCategories(experience: Experience): string[] {
   if (experience.categories?.length) return experience.categories;
   return experience.category ? [experience.category] : [];
@@ -81,6 +97,8 @@ export function experienceText(experience: Experience): string {
     experienceCategories(experience).join(' '),
     experience.photo?.description ?? '',
     experience.photo?.aiDescription ?? '',
+    answers?.prompt ?? '',
+    answers?.selectedOptions?.join(' ') ?? '',
     answers?.choices?.join(' ') ?? '',
     answers?.otherChoice ?? '',
     Object.values(answers?.followUps ?? {}).join(' '),
