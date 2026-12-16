@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { AnalysisResult, Experience, ExperiencePhoto } from '@/types/analysis';
 import type { ExperienceInput } from '@/hooks/useAppData';
 import PhotoPicker from '@/components/PhotoPicker';
+import SignalOverview from '@/components/SignalOverview';
+import { buildAnalysisSignals } from '@/lib/analysisSignals';
 import { experienceCategories, experienceTitle, formatDate } from '@/lib/experienceUtils';
 import { ArrowRight, BookOpen, Lightbulb, Plus, Save, Search, Sparkles, TrendingUp } from 'lucide-react';
 
@@ -25,6 +27,10 @@ export default function Dashboard(props: DashboardProps) {
   const recent = [...experiences].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 4);
   const latestDiscovery = result?.discoveries[0];
   const latestIdea = result?.ideas[0];
+  const signals = useMemo(
+    () => result?.signals ?? buildAnalysisSignals(experiences),
+    [experiences, result?.signals],
+  );
 
   const saveQuick = () => {
     if (!body.trim() && !photo) {
@@ -132,6 +138,10 @@ export default function Dashboard(props: DashboardProps) {
           <button onClick={props.onGoIdeas} className="mt-5 inline-flex items-center gap-2 rounded-xl bg-amber-400/10 px-4 py-2.5 text-sm text-amber-100 ring-1 ring-amber-300/25 transition hover:bg-amber-400/20">アイデアを見る <ArrowRight size={16} /></button>
         </article>
       </section>
+
+      {experiences.length > 0 && (
+        <SignalOverview experiences={experiences} signals={signals} compact />
+      )}
     </div>
   );
 }

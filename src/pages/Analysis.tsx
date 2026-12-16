@@ -1,8 +1,11 @@
+import { useMemo } from 'react';
 import type { AnalysisState } from '@/hooks/useAppData';
 import type { Discovery, DiscoveryFeedback, Experience } from '@/types/analysis';
 import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
 import EvidenceLinks from '@/components/EvidenceLinks';
+import SignalOverview from '@/components/SignalOverview';
+import { buildAnalysisSignals } from '@/lib/analysisSignals';
 import { KIND_LABEL, experienceTitle, formatDateTime } from '@/lib/experienceUtils';
 import { ArrowRight, RefreshCw, Search, Sparkles } from 'lucide-react';
 
@@ -35,6 +38,11 @@ const FEEDBACK_OPTIONS: Array<[DiscoveryFeedback, string]> = [
 
 export default function Analysis(props: Props) {
   const result = props.analysis.status === 'done' ? props.analysis.result : null;
+  const localSignals = useMemo(
+    () => buildAnalysisSignals(props.experiences),
+    [props.experiences],
+  );
+  const signals = result?.signals ?? localSignals;
   const byId = (ids: string[] = []) =>
     ids
       .map((id) => props.experiences.find((experience) => experience.id === id))
@@ -58,6 +66,10 @@ export default function Analysis(props: Props) {
           </button>
         }
       />
+
+      {props.experiences.length > 0 && (
+        <SignalOverview experiences={props.experiences} signals={signals} />
+      )}
 
       {props.experiences.length === 0 && (
         <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
@@ -123,11 +135,47 @@ export default function Analysis(props: Props) {
                   )}
                   <EvidenceLinks evidence={byId(discovery.evidenceExperienceIds)} />
                   {discovery.counterEvidenceExperienceIds?.length ? (
-                    <div className="mt-3">
-                      <p className="text-xs font-medium text-fuchsia-200/80">反対側の根拠</p>
-                      <EvidenceLinks evidence={byId(discovery.counterEvidenceExperienceIds)} />
+                    <EvidenceLinks
+                      evidence={byId(discovery.counterEvidenceExperienceIds)}
+                      title="反対側の根拠"
+                    />
+                  ) : (
+                    <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
+                      反対側の根拠は、今回の記録からは見つかっていません。
+                    </p>
+                  )}
+                  {discovery.signals && (
+                    <div className="mt-4 rounded-2xl border border-white/5 bg-white/[0.02] px-3 py-3">
+                      <p className="text-xs font-medium text-slate-300">使ったシグナル</p>
+                      <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-400">
+                        <li>根拠の経験：{discovery.signals.evidenceCount}件</li>
+                        {discovery.signals.topicLabel && (
+                          <li>話題：{discovery.signals.topicLabel}</li>
+                        )}
+                        {typeof discovery.signals.relatedness === 'number' && (
+                          <li>
+                            カテゴリ・言葉の重なり：{discovery.signals.relatedness.toFixed(2)}
+                            <span className="text-slate-600">（意味の近さそのものではありません）</span>
+                          </li>
+                        )}
+                        {discovery.signals.emotion && (
+                          <li>感情：{discovery.signals.emotion}</li>
+                        )}
+                        {discovery.signals.timeTrend && (
+                          <li>時間の流れ：{discovery.signals.timeTrend}</li>
+                        )}
+                        {discovery.signals.novelty && (
+                          <li>新しさ：{discovery.signals.novelty}</li>
+                        )}
+                      </ul>
                     </div>
-                  ) : null}
+                  )}
+                  {discovery.uncertainty && (
+                    <p className="mt-3 rounded-xl bg-amber-400/5 px-3 py-2 text-xs leading-relaxed text-amber-100/80 ring-1 ring-amber-300/10">
+                      <span className="font-medium">まだ分からないこと：</span>
+                      {discovery.uncertainty}
+                    </p>
+                  )}
                   <div className="mt-5 border-t border-white/5 pt-4">
                     <p className="mb-2 text-xs text-slate-500">この発見はどう感じますか？</p>
                     <div className="flex flex-wrap gap-2">
