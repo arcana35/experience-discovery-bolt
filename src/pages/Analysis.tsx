@@ -6,6 +6,7 @@ import Card from '@/components/Card';
 import EvidenceLinks from '@/components/EvidenceLinks';
 import SignalOverview from '@/components/SignalOverview';
 import { buildAnalysisSignals } from '@/lib/analysisSignals';
+import { isAdaptionAnalysisConfigured } from '@/services/analysisService';
 import { KIND_LABEL, experienceTitle, formatDateTime } from '@/lib/experienceUtils';
 import { ArrowRight, Network, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 
@@ -83,6 +84,21 @@ export default function Analysis(props: Props) {
         }
       />
 
+      <div className="mb-5 flex flex-wrap items-center gap-2" aria-label="分析モード">
+        <span className={`rounded-full px-3 py-1 text-xs ring-1 ${result?.source === 'api' ? 'bg-emerald-400/10 text-emerald-100 ring-emerald-300/30' : 'bg-amber-400/10 text-amber-100 ring-amber-300/25'}`}>
+          {result?.source === 'api'
+            ? 'Adaption接続済み'
+            : isAdaptionAnalysisConfigured
+              ? 'Adaption接続設定済み（分析時に確認）'
+              : 'デモ分析'}
+        </span>
+        <span className="text-xs text-slate-500">
+          {isAdaptionAnalysisConfigured
+            ? '分析時に経験文とシグナル要約をサーバー経由でAdaptionへ送ります。写真データは送りません。失敗時はデモ分析へ戻ります。'
+            : 'Adaptionには接続せず、このブラウザ内のデモ分析を使います。'}
+        </span>
+      </div>
+
       {props.experiences.length > 0 && (
         <SignalOverview experiences={props.experiences} signals={signals} />
       )}
@@ -100,7 +116,7 @@ export default function Analysis(props: Props) {
         <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-10 text-center">
           <Sparkles className="mx-auto mb-3 text-sky-400/60" size={28} />
           <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。「分析を実行する」を押してください。</p>
-          <p className="mt-2 text-xs text-slate-500">発見とアイデアはデモ分析です。分析時だけブラウザ内でEmbeddingを計算し、初回は約135MBのモデル取得があります。経験文は外部へ送りません。</p>
+          <p className="mt-2 text-xs text-slate-500">{isAdaptionAnalysisConfigured ? '分析時だけブラウザ内でEmbeddingを計算し、初回は約135MBのモデル取得があります。その後、経験文とシグナル要約をAdaptionへ送ります。写真データは送りません。' : '発見とアイデアはデモ分析です。分析時だけブラウザ内でEmbeddingを計算し、初回は約135MBのモデル取得があります。経験文は外部へ送りません。'}</p>
         </div>
       )}
 
@@ -111,7 +127,7 @@ export default function Analysis(props: Props) {
               <h2 className="text-sm font-medium text-white">分析しています</h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-300">{loadingProgress.message}</p>
               <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                初回だけEmbeddingモデル（約135MB）を取得します。モデル取得のための通信であり、経験文は外部へ送りません。
+                {isAdaptionAnalysisConfigured ? '初回だけEmbeddingモデル（約135MB）を取得します。その後、経験文とシグナル要約をサーバー経由でAdaptionへ送ります。写真データは送りません。' : '初回だけEmbeddingモデル（約135MB）を取得します。モデル取得のための通信であり、経験文は外部へ送りません。'}
               </p>
             </div>
             <button onClick={props.onCancel} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
@@ -160,8 +176,10 @@ export default function Analysis(props: Props) {
         <>
           <p className="mb-6 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs leading-relaxed text-amber-100">
             {result.source === 'mock'
-              ? '現在はデモ分析で動作しています。Adaption Responses APIにはまだ接続していません。'
-              : 'API分析の結果を表示しています。'}
+              ? isAdaptionAnalysisConfigured
+                ? '今回はデモ分析の結果です。Adaption未設定・接続失敗・応答不正のいずれかで、自動的にモックへ戻りました。'
+                : '現在はデモ分析で動作しています。Adaption接続設定はまだ有効ではありません。'
+              : 'Adaption接続済み分析の結果を表示しています。'}
             {signals.embedding?.source === 'embedding'
               ? '意味の近さはブラウザ内Embeddingで計算しました。類似度は発見の正しさではありません。'
               : signals.embedding?.source === 'fallback'

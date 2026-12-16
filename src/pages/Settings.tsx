@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
+import { isAdaptionAnalysisConfigured } from '@/services/analysisService';
 import { Database, Settings as SettingsIcon, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 
 interface Props {
@@ -17,7 +18,7 @@ export default function Settings(props: Props) {
       <PageHeader
         icon={<SettingsIcon size={20} />}
         title="設定"
-        subtitle="サンプル、保存データ、プライバシー、デモ分析の範囲を確認できます。"
+        subtitle="サンプル、保存データ、プライバシー、分析接続の範囲を確認できます。"
       />
       {message && (
         <p className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-100">{message}</p>
@@ -57,6 +58,7 @@ export default function Settings(props: Props) {
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-400">
             <li>写真はブラウザ内だけで縮小され、外部へ送信されません。</li>
             <li>経験や回答は、この端末のブラウザ内に保存されます。</li>
+            <li>{isAdaptionAnalysisConfigured ? 'Adaption接続が有効なため、分析時だけ経験テキスト・写真説明文・回答・評価とシグナル要約をサーバー経由でAdaptionへ送ります。写真データは送りません。' : 'Adaption接続は無効なため、経験テキストを外部APIへ送りません。'}</li>
             <li>Embeddingは分析時だけブラウザ内のWeb Workerで計算し、経験文を外部APIへ送りません。</li>
             <li>初回だけ、モデルファイル（約135MB）を取得する通信があります。取得後はブラウザキャッシュを使います。</li>
             <li>APIキーは画面やコードへ埋め込んでいません。</li>
@@ -65,14 +67,13 @@ export default function Settings(props: Props) {
         </Card>
 
         <Card className="p-6">
-          <h2 className="flex items-center gap-2 text-base font-medium text-white"><Sparkles size={17} className="text-amber-300" /> デモ分析の範囲</h2>
+          <h2 className="flex items-center gap-2 text-base font-medium text-white"><Sparkles size={17} className="text-amber-300" /> 分析接続の範囲</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-400">
             <li>意味の近さ、話題クラスター、新しさはEmbeddingで計算します。失敗時はカテゴリ・キーワード判定へ戻ります。</li>
-            <li>発見とアイデアは、入力内容から作るデモ分析です。</li>
-            <li>Adaption Responses APIにはまだ接続していません。</li>
+            <li>{isAdaptionAnalysisConfigured ? 'Adaption接続設定済みです。キー未設定・接続失敗・応答不正時はデモ分析へ自動的に戻ります。' : '発見とアイデアはデモ分析です。Adaption接続設定は無効です。'}</li>
             <li>写真分析とAI追加質問もデモ表示で、外部AIは使っていません。</li>
             <li>改善比較の評価はデモデータです。</li>
-            <li>分析サービス層を分けているため、後からAPIへ差し替えられます。</li>
+            <li>APIキーはサーバー側環境変数だけで扱い、画面やGitHubへ入れません。</li>
           </ul>
         </Card>
       </div>

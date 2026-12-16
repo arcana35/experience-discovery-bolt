@@ -134,9 +134,11 @@ export default function IdeaDiscovery(props: Props) {
         title="アイデア"
         subtitle="発見をもとに、すぐ試せる案、新しい分野の案、意外な組み合わせの案を提案します。気に入ったものは保存して状態を変えられます。"
       />
-      {result.source === 'mock' && (
-        <p className="mb-6 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs text-amber-100">現在はデモ分析のアイデアです。Adaption Responses APIにはまだ接続していません。</p>
-      )}
+      <p className={`mb-6 rounded-2xl border px-4 py-3 text-xs ${result.source === 'api' ? 'border-emerald-400/20 bg-emerald-400/5 text-emerald-100' : 'border-amber-400/20 bg-amber-400/5 text-amber-100'}`}>
+        {result.source === 'api'
+          ? 'Adaption接続済み分析のアイデアです。'
+          : '現在はデモ分析のアイデアです。'}
+      </p>
       <div className="grid gap-5 lg:grid-cols-2">
         {result.ideas.map((idea, index) => {
           const ideaId = idea.id ?? `idea-${index}`;
