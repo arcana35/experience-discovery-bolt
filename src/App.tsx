@@ -9,6 +9,7 @@ import ConnectionMap from '@/pages/ConnectionMap';
 import IdeaDiscovery from '@/pages/IdeaDiscovery';
 import AdaptationComparison from '@/pages/AdaptationComparison';
 import Settings from '@/pages/Settings';
+import { isAdaptionAnalysisConfigured } from '@/services/analysisService';
 import {
   BookOpen,
   Columns2,
@@ -110,7 +111,13 @@ export default function App() {
             ? `発見 ${analysisResult.discoveries.length}件・アイデア ${analysisResult.ideas.length}件`
             : '分析すると発見とアイデアが現れます。'}
         </p>
-        <p className="mt-3 text-[11px] leading-relaxed text-amber-200/80">現在はデモ分析です。</p>
+        <p className={`mt-3 text-[11px] leading-relaxed ${analysisResult?.source === 'api' ? 'text-emerald-200/90' : 'text-amber-200/80'}`}>
+          {analysisResult?.source === 'api'
+            ? 'Adaption接続済み'
+            : isAdaptionAnalysisConfigured
+              ? 'Adaption接続設定済み'
+              : '現在はデモ分析です。'}
+        </p>
       </div>
     </div>
   );
@@ -231,7 +238,7 @@ export default function App() {
         </main>
 
         <footer className="relative hidden border-t border-white/5 py-6 text-center lg:block">
-          <p className="text-xs text-slate-600">2026 — Experience Discovery AI（ハッカソン試作品・デモ分析）</p>
+          <p className="text-xs text-slate-600">{analysisResult?.source === 'api' ? '2026 — Experience Discovery AI（Adaption接続済み）' : '2026 — Experience Discovery AI（ハッカソン試作品・デモ分析）'}</p>
         </footer>
       </div>
 
