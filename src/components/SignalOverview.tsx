@@ -43,27 +43,30 @@ export default function SignalOverview({
 
   if (experiences.length === 0) return null;
 
-  return (
-    <section
-      aria-label="分析シグナル"
-      className={compact ? 'mt-6' : 'mb-8'}
-    >
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-medium text-white">分析の手がかり</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            感情・話題・時間の流れ・新しさは、発見候補を作るための推定です。人格や能力の判定ではありません。
-          </p>
-        </div>
-        <span className="rounded-full bg-white/5 px-3 py-1 text-[11px] text-slate-400 ring-1 ring-white/10">
-          {signals.embedding?.source === 'embedding'
-            ? 'Embedding＋軽量シグナル'
-            : signals.embedding?.source === 'fallback'
-              ? 'Embedding失敗・軽量判定'
-              : '軽量シグナル'}
-        </span>
-      </div>
+  const summaryParts = [
+    shownTopics[0] ? `最近の話題：${shownTopics[0].label}` : null,
+    signals.novelty.length > 0 ? `いつもと違う経験 ${signals.novelty.length}件` : null,
+    signals.topics.length > 0 ? `話題のまとまり ${signals.topics.length}件` : null,
+  ].filter(Boolean);
 
+  return (
+    <section aria-label="分析シグナル" className={compact ? 'mt-6' : 'mb-6'}>
+      <details className="group rounded-3xl border border-white/5 bg-white/[0.02] px-5 py-4">
+        <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300 marker:text-slate-500">
+          <span className="font-medium text-white">分析の手がかり</span>
+          <span className="text-xs text-slate-500">{summaryParts.join(' ・ ') || '材料はまだ少なめです'}</span>
+          <span className="ml-auto rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] text-slate-400 ring-1 ring-white/10">
+            {signals.embedding?.source === 'embedding'
+              ? 'Embedding'
+              : signals.embedding?.source === 'fallback'
+                ? '軽量判定'
+                : '軽量シグナル'}
+          </span>
+        </summary>
+        <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+          感情・話題・時間・新しさは発見候補の推定材料です。判定ではありません。
+        </p>
+        <div className="mt-4">
       <div className={`grid gap-4 ${compact ? 'lg:grid-cols-3' : 'md:grid-cols-2 xl:grid-cols-4'}`}>
         <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5">
           <h3 className="flex items-center gap-2 text-sm font-medium text-white">
@@ -191,6 +194,8 @@ export default function SignalOverview({
           </article>
         )}
       </div>
+        </div>
+      </details>
     </section>
   );
 }
