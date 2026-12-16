@@ -11,3 +11,5 @@ createRoot(document.getElementById('root')!).render(
     </AppErrorBoundary>
   </StrictMode>
 );
+
+(window as Window & { __EDA_BOOTED__?: boolean }).__EDA_BOOTED__ = true;
