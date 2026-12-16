@@ -80,6 +80,29 @@ function useAppData() {
     );
   }, [analysis]);
 
+  /** 分析後に追加・編集・削除された経験数。古い発見を最新と誤認しないための表示用。 */
+  const staleExperienceCount = useMemo(() => {
+    if (analysis.status !== 'done') return 0;
+    const inputIds = new Set(
+      analysis.result.inputExperienceIds ??
+        analysis.result.discoveries.flatMap((d) => d.evidenceExperienceIds),
+    );
+    const analyzedAt = analysis.result.analyzedAt;
+    const changed = experiences.filter(
+      (experience) =>
+        !inputIds.has(experience.id) ||
+        Boolean(
+          analyzedAt &&
+            experience.updatedAt &&
+            experience.updatedAt > analyzedAt,
+        ),
+    ).length;
+    const removed = [...inputIds].filter(
+      (id) => !experiences.some((experience) => experience.id === id),
+    ).length;
+    return changed + removed;
+  }, [analysis, experiences]);
+
   const persistExperiences = (next: Experience[]): boolean => {
     const saved = saveExperiences(next);
     if (!saved) {
@@ -130,7 +153,7 @@ function useAppData() {
     return persistExperiences([...experiences, ...samples]);
   };
 
-  const runAnalysis = async () => {
+  const runAnalysis = async (sourceExperiences: Experience[] = experiences) => {
     if (analysis.status === 'done') {
       previousResultRef.current = analysis.result;
     }
@@ -144,7 +167,7 @@ function useAppData() {
       },
     });
     try {
-      const result = await analyzeWithRetry(experiences, {
+      const result = await analyzeWithRetry(sourceExperiences, {
         signal: controller.signal,
         preferenceProfile: ideaPreferenceProfile,
         onProgress: (progress) => {
@@ -177,6 +200,18 @@ function useAppData() {
         analysisAbortRef.current = null;
       }
     }
+  };
+
+  /** 1分デモ用: サンプル投入から分析開始までを1操作にする。 */
+  const loadSamplesAndAnalyze = async (): Promise<boolean> => {
+    const existing = new Set(experiences.map((experience) => experience.id));
+    const samples = createSampleExperiences().filter(
+      (sample) => !existing.has(sample.id),
+    );
+    const next = [...experiences, ...samples];
+    if (samples.length > 0 && !persistExperiences(next)) return false;
+    await runAnalysis(next);
+    return true;
   };
 
   const cancelAnalysis = () => {
@@ -249,11 +284,13 @@ function useAppData() {
     ideaFeedback,
     ideaPreferenceProfile,
     analyzedExperienceIds,
+    staleExperienceCount,
     storageError,
     addExperience,
     updateExperience,
     deleteExperience,
     loadSamples,
+    loadSamplesAndAnalyze,
     runAnalysis,
     cancelAnalysis,
     setFeedback,
