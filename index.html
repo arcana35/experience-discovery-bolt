@@ -29,7 +29,9 @@
           root.querySelector('pre').textContent = message;
         }
         window.addEventListener('error', function (event) {
-          show('error: ' + (event.message || 'unknown') + '\n' + (event.filename || '') + ':' + (event.lineno || ''));
+          var target = event.target || {};
+          var resource = target.src || target.href || '';
+          show('error: ' + (event.message || 'resource load error') + '\n' + (event.filename || resource || '') + ':' + (event.lineno || '') + '\ntag: ' + (target.tagName || 'window'));
         }, true);
         window.addEventListener('unhandledrejection', function (event) {
           var reason = event.reason;
