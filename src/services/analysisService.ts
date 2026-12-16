@@ -1,5 +1,9 @@
 import type { AnalysisResult, Experience } from '@/types/analysis';
 import { buildMockAnalysis } from '@/data/mockAnalysis';
+import {
+  attachSignalsToDiscoveries,
+  buildAnalysisSignals,
+} from '@/lib/analysisSignals';
 
 /**
  * 分析サービス層。
@@ -28,6 +32,8 @@ export async function analyzeExperiences(
       ideas: [],
       analyzedAt: new Date().toISOString(),
       source: 'mock',
+      inputExperienceIds: [],
+      signals: buildAnalysisSignals([]),
     };
   }
 
@@ -56,11 +62,13 @@ async function callApi(
 ): Promise<AnalysisResult> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const signals = buildAnalysisSignals(experiences);
   try {
     const res = await fetch(ANALYSIS_API_ENDPOINT!, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ experiences }),
+      // 将来のサーバー側APIへ、経験と分析シグナルを渡す。APIキーはブラウザへ置かない。
+      body: JSON.stringify({ experiences, signals }),
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -70,7 +78,20 @@ async function callApi(
     if (!Array.isArray(data?.discoveries) || !Array.isArray(data?.ideas)) {
       throw new Error('API応答の形式が不正です');
     }
-    return { ...data, source: 'api', analyzedAt: data.analyzedAt ?? new Date().toISOString() };
+    const resultSignals = data.signals ?? signals;
+    return {
+      ...data,
+      discoveries: attachSignalsToDiscoveries(
+        data.discoveries,
+        experiences,
+        resultSignals,
+      ),
+      signals: resultSignals,
+      source: 'api',
+      analyzedAt: data.analyzedAt ?? new Date().toISOString(),
+      inputExperienceIds:
+        data.inputExperienceIds ?? experiences.map((experience) => experience.id),
+    };
   } finally {
     clearTimeout(timer);
   }
