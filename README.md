@@ -16,6 +16,24 @@ npm run typecheck
 npm run build
 ```
 
+1分デモの台本と提出前チェックリストは `docs/demo-script.md` にあります。ホームの「サンプルで1分デモ」から固定サンプル6件を入れ、発見画面で分析すると、根拠付き発見からアイデアまで辿れます。
+
+## BoltとVS Codeの同期手順
+
+正式なコード置き場はGitHubの `main` です。BoltとVS Codeは、どちらもGitHub `main` を中心に同期します。
+
+```text
+GitHub main
+├─ VS Code: git pull / commit / push
+└─ Bolt: mainを再同期してプレビュー確認・細かな調整
+```
+
+- **VS Codeで編集した後**: commitしてGitHub `main` へpushし、Bolt右上のGitHubアイコンで「Synced to GitHub」と `main` 選択を確認してからページを再読み込みします。Pull専用ボタンがない場合は、再読み込みとPreviewの「Reload preview」が再同期確認になります。
+- **Boltで編集した後**: Bolt側の変更をGitHubへ同期／pushしてから、VS Codeで `git pull` します。push前にVS Codeで同じファイルを編集しないでください。
+- **後輩が確認する場合**: 同じrepositoryをcloneし、`main` をpullすれば同じ最新版になります。別repositoryには自動では入りません。
+- **同時編集の回避**: 同じファイルをBoltとVS Codeで同時に触ると、どちらを正にするか分からなくなります。作業前に「今はBolt」「今はVS Code」と決め、切り替える時は必ずGitHub `main` を経由してください。
+- **Boltプレビューが白い場合**: branchが `main` か、同期表示が「Synced to GitHub」かを確認し、ページ再読み込みと「Reload preview」を試します。直らなければVS Codeの `npm run dev` で確認し、白画面のまま大きな生成依頼を重ねないでください。
+
 ## 現在できること
 
 - 日本語UIと左サイドバー（スマートフォンでは開閉メニューと下部ナビ）
