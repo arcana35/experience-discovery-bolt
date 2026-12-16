@@ -83,6 +83,13 @@ export type DiscoveryKind =
 
 export type DiscoveryFeedback = 'fits' | 'slightly-off' | 'does-not-fit';
 
+/** 前回発見への反応の要約。次回分析で同じ仮説を繰り返さないための材料。 */
+export interface DiscoveryFeedbackSummary {
+  fits: string[];
+  slightlyOff: string[];
+  doesNotFit: string[];
+}
+
 export type SignalConfidence = '高' | '中' | '低';
 
 /**
