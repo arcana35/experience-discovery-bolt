@@ -26,11 +26,21 @@ export interface ExperiencePhoto {
   aiDescription?: string;
 }
 
+export type ExperienceInputMode = 'free-text' | 'photo' | 'choice' | 'yes-no' | 'detailed';
+
 export interface ExperienceAnswers {
   yesNo?: Record<string, YesNoAnswer>;
   choices?: string[];
   otherChoice?: string;
   followUps?: Record<string, string>;
+  /** どの入力方式で記録したか */
+  inputMode?: ExperienceInputMode;
+  /** 選択式・Yes/Noで出された質問文 */
+  prompt?: string;
+  /** 質問の識別子 */
+  promptId?: string;
+  /** 選択式で選んだ回答 */
+  selectedOptions?: string[];
 }
 
 export interface ExperienceRatings {
@@ -55,7 +65,7 @@ export interface Experience {
   photo?: ExperiencePhoto;
   answers?: ExperienceAnswers;
   ratings?: ExperienceRatings;
-  sourceType?: 'text' | 'photo' | 'mixed';
+  sourceType?: 'text' | 'photo' | 'mixed' | 'choice' | 'yes-no';
   createdAt: string;
   updatedAt?: string;
 }
@@ -178,6 +188,14 @@ export interface RelatedExperience {
   similarity: number;
 }
 
+export interface SemanticPoint {
+  experienceId: string;
+  /** PCAで2次元へ射影した座標。軸自体に固定した意味はない。 */
+  x: number;
+  y: number;
+  topicId?: string;
+}
+
 export interface EmbeddingSignals {
   model: string;
   dimensions: number;
@@ -187,6 +205,8 @@ export interface EmbeddingSignals {
   distantPairs: EmbeddingPair[];
   contrastPairs: EmbeddingPair[];
   relatedByExperience: Record<string, RelatedExperience[]>;
+  /** 経験ベクトルの2次元射影（意味空間表示用） */
+  projection?: SemanticPoint[];
   fallbackReason?: string;
 }
 
@@ -231,6 +251,37 @@ export interface Discovery {
 export type IdeaDirection = 'practical' | 'exploratory' | 'unexpected';
 export type IdeaStatus = '気になる' | '挑戦予定' | '実行中' | '完了' | '保留';
 
+export type IdeaFeedbackVerdict = 'want' | 'slightly-off' | 'not-interested';
+export type IdeaFeedbackReason =
+  | 'fits-me'
+  | 'too-hard'
+  | 'time-consuming'
+  | 'fresh'
+  | 'already-done'
+  | 'not-now';
+
+export interface IdeaFeedback {
+  ideaId: string;
+  ideaTitle: string;
+  verdict: IdeaFeedbackVerdict;
+  reasons: IdeaFeedbackReason[];
+  direction?: IdeaDirection;
+  difficulty?: Idea['difficulty'];
+  featureLabels: string[];
+  updatedAt: string;
+}
+
+/** フィードバックから作る「最近の好み」。性格判定ではない。 */
+export interface IdeaPreferenceProfile {
+  feedbackCount: number;
+  likedDirections: Array<{ direction: IdeaDirection; score: number }>;
+  likedLabels: Array<{ label: string; score: number }>;
+  avoidedLabels: Array<{ label: string; score: number }>;
+  preferredDifficulty?: Idea['difficulty'];
+  reasonCounts: Partial<Record<IdeaFeedbackReason, number>>;
+  summary: string;
+}
+
 export interface Idea {
   id?: string;
   title: string;
@@ -242,6 +293,8 @@ export interface Idea {
   evidenceExperienceIds?: string[];
   featureLabels?: string[];
   relatedDiscoveryIds?: string[];
+  /** 好みプロファイルを反映した理由（フィードバックがある場合） */
+  preferenceNote?: string;
 }
 
 export interface AnalysisResult {
