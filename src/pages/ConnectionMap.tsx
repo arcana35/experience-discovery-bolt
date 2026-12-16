@@ -44,13 +44,232 @@ const TOPIC_COLORS = [
   '#94a3b8', '#22d3ee', '#facc15', '#4ade80', '#fb7185',
 ];
 
+
+/* ---------- 重なり回避レイアウト ----------
+ * 座標の意味（近い点ほど意味が近い）を壊さない範囲で、
+ * 点同士の最小距離だけを確保し、ラベルは衝突の少ない候補位置へ置く。
+ * 密集して置けないラベルは省略し、選択・ホバー時に表示する。
+ */
+
+interface Rect { x: number; y: number; w: number; h: number }
+
+function rectOverlapArea(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+function estimateLabelWidth(text: string, fontSize: number): number {
+  let width = 0;
+  for (const char of text) {
+    width += (char.codePointAt(0) ?? 0) > 0xff ? fontSize : fontSize * 0.55;
+  }
+  return width + 0.8;
+}
+
+interface ScatterLayoutPoint {
+  experienceId: string;
+  cx: number;
+  cy: number;
+  label: string;
+  labelX: number;
+  labelY: number;
+  anchor: 'start' | 'middle' | 'end';
+  showLabel: boolean;
+}
+
+const SCATTER_FONT = 2.05;
+
+function layoutScatter(
+  points: Array<{ experienceId: string; x: number; y: number; title: string }>,
+  priorityId: string | null,
+): ScatterLayoutPoint[] {
+  // 元座標（viewBox 160x100）。重なった点だけ、元位置へ引き戻しながら少し離す。
+  const placed = points.map((point, index) => {
+    const baseX = 80 + point.x * 68;
+    const baseY = 50 - point.y * 42;
+    // 完全一致した点が永遠に重ならないよう、決定的な微小オフセットを入れる
+    const angle = index * 2.399963;
+    return {
+      ...point,
+      baseX,
+      baseY,
+      cx: baseX + Math.cos(angle) * 0.02,
+      cy: baseY + Math.sin(angle) * 0.02,
+    };
+  });
+  const MIN_DIST = 4.8;
+  for (let iteration = 0; iteration < 90; iteration += 1) {
+    for (const point of placed) {
+      point.cx += (point.baseX - point.cx) * 0.07;
+      point.cy += (point.baseY - point.cy) * 0.07;
+    }
+    for (let i = 0; i < placed.length; i += 1) {
+      for (let j = i + 1; j < placed.length; j += 1) {
+        const a = placed[i];
+        const b = placed[j];
+        let dx = b.cx - a.cx;
+        let dy = b.cy - a.cy;
+        let dist = Math.hypot(dx, dy);
+        if (dist < 0.001) {
+          dx = Math.cos(i * 2.399963 + j);
+          dy = Math.sin(i * 2.399963 + j);
+          dist = 0.001;
+        }
+        if (dist < MIN_DIST) {
+          const push = ((MIN_DIST - dist) / dist) * 0.5;
+          a.cx -= dx * push;
+          a.cy -= dy * push;
+          b.cx += dx * push;
+          b.cy += dy * push;
+        }
+      }
+    }
+    for (const point of placed) {
+      point.cx = Math.min(154, Math.max(6, point.cx));
+      point.cy = Math.min(93, Math.max(7, point.cy));
+    }
+  }
+
+  // ラベル配置: 優先点（選択・ホバー）と、周りに余裕のある点から置く
+  const nearestDist = (index: number) =>
+    Math.min(
+      ...placed
+        .filter((_, other) => other !== index)
+        .map((other) => Math.hypot(other.cx - placed[index].cx, other.cy - placed[index].cy)),
+      999,
+    );
+  const order = placed
+    .map((point, index) => ({ point, index, nearest: nearestDist(index) }))
+    .sort((a, b) => {
+      const aPriority = a.point.experienceId === priorityId ? 1 : 0;
+      const bPriority = b.point.experienceId === priorityId ? 1 : 0;
+      return bPriority - aPriority || b.nearest - a.nearest;
+    });
+
+  const candidates: Array<{ dx: number; dy: number; anchor: ScatterLayoutPoint['anchor'] }> = [
+    { dx: 0, dy: -3.4, anchor: 'middle' },
+    { dx: 0, dy: 4.8, anchor: 'middle' },
+    { dx: 3.1, dy: 0.7, anchor: 'start' },
+    { dx: -3.1, dy: 0.7, anchor: 'end' },
+    { dx: 2.7, dy: -2.7, anchor: 'start' },
+    { dx: -2.7, dy: -2.7, anchor: 'end' },
+    { dx: 2.7, dy: 3.8, anchor: 'start' },
+    { dx: -2.7, dy: 3.8, anchor: 'end' },
+    { dx: 0, dy: -6.6, anchor: 'middle' },
+    { dx: 0, dy: 8, anchor: 'middle' },
+  ];
+
+  const placedRects: Rect[] = [];
+  const result = new Map<string, ScatterLayoutPoint>();
+  for (const { point } of order) {
+    const label = point.title.length > 12 ? `${point.title.slice(0, 12)}…` : point.title;
+    const w = estimateLabelWidth(label, SCATTER_FONT);
+    const h = SCATTER_FONT * 1.25;
+    let best: { rect: Rect; x: number; y: number; anchor: ScatterLayoutPoint['anchor']; score: number } | null = null;
+    candidates.forEach((candidate, candidateIndex) => {
+      const x = point.cx + candidate.dx;
+      const y = point.cy + candidate.dy;
+      const rect: Rect = {
+        x: candidate.anchor === 'middle' ? x - w / 2 : candidate.anchor === 'start' ? x : x - w,
+        y: y - h * 0.8,
+        w,
+        h,
+      };
+      let score = candidateIndex * 0.12;
+      for (const other of placedRects) score += rectOverlapArea(rect, other) * 6;
+      for (const other of placed) {
+        if (other.experienceId === point.experienceId) continue;
+        score += rectOverlapArea(rect, { x: other.cx - 1.8, y: other.cy - 1.8, w: 3.6, h: 3.6 }) * 1.5;
+      }
+      if (rect.x < 1) score += (1 - rect.x) * 4;
+      if (rect.x + rect.w > 159) score += (rect.x + rect.w - 159) * 4;
+      if (rect.y < 1) score += (1 - rect.y) * 4;
+      if (rect.y + rect.h > 99) score += (rect.y + rect.h - 99) * 4;
+      if (!best || score < best.score) best = { rect, x, y, anchor: candidate.anchor, score };
+    });
+    const chosen = best as unknown as { rect: Rect; x: number; y: number; anchor: ScatterLayoutPoint['anchor']; score: number };
+    const overlap = placedRects.reduce((sum, other) => sum + rectOverlapArea(chosen.rect, other), 0);
+    // どう置いても大きく重なるラベルは省略する（選択・ホバー時は必ず出す）
+    const showLabel = point.experienceId === priorityId || overlap < w * h * 0.22;
+    if (showLabel) placedRects.push(chosen.rect);
+    result.set(point.experienceId, {
+      experienceId: point.experienceId,
+      cx: point.cx,
+      cy: point.cy,
+      label,
+      labelX: chosen.x,
+      labelY: chosen.y,
+      anchor: chosen.anchor,
+      showLabel,
+    });
+  }
+  return placed.map((point) => result.get(point.experienceId) as ScatterLayoutPoint);
+}
+
+/** つながりマップのノード（ピル）同士が重ならないよう、元配置へ引き戻しながら離す */
+function layoutMapNodes(nodes: MapNode[]): MapNode[] {
+  const size = (node: MapNode) =>
+    node.kind === 'discovery' ? { w: 19, h: 9.5 } : { w: 17, h: 8.5 };
+  const placed = nodes.map((node, index) => ({
+    ...node,
+    baseX: node.x,
+    baseY: node.y,
+    // 完全一致したノードが離れられるよう決定的な微小オフセットを入れる
+    x: node.x + Math.cos(index * 2.399963) * 0.05,
+    y: node.y + Math.sin(index * 2.399963) * 0.05,
+  }));
+  for (let iteration = 0; iteration < 140; iteration += 1) {
+    for (const node of placed) {
+      node.x += (node.baseX - node.x) * 0.06;
+      node.y += (node.baseY - node.y) * 0.06;
+    }
+    for (let i = 0; i < placed.length; i += 1) {
+      for (let j = i + 1; j < placed.length; j += 1) {
+        const a = placed[i];
+        const b = placed[j];
+        const sa = size(a);
+        const sb = size(b);
+        const overlapX = (sa.w + sb.w) / 2 - Math.abs(b.x - a.x);
+        const overlapY = (sa.h + sb.h) / 2 - Math.abs(b.y - a.y);
+        if (overlapX > 0 && overlapY > 0) {
+          if (overlapX < overlapY) {
+            const push = (overlapX / 2) * Math.sign(b.x - a.x || 1);
+            a.x -= push;
+            b.x += push;
+          } else {
+            const push = (overlapY / 2) * Math.sign(b.y - a.y || 1);
+            a.y -= push;
+            b.y += push;
+          }
+        }
+      }
+    }
+    for (const node of placed) {
+      const { w, h } = size(node);
+      node.x = Math.min(100 - w / 2, Math.max(w / 2, node.x));
+      node.y = Math.min(100 - h / 2, Math.max(h / 2, node.y));
+    }
+  }
+  return placed.map((node) => ({
+    id: node.id,
+    label: node.label,
+    detail: node.detail,
+    kind: node.kind,
+    x: node.x,
+    y: node.y,
+    evidenceIds: node.evidenceIds,
+  }));
+}
+
 export default function ConnectionMap(props: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const view = props.mode;
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
+  const [hoveredPointId, setHoveredPointId] = useState<string | null>(null);
 
-  const nodes = useMemo<MapNode[]>(() => {
+  const rawNodes = useMemo<MapNode[]>(() => {
     const experienceNodes = props.experiences.slice(0, 10).map((experience, index, all) => {
       const angle = (index / Math.max(all.length, 1)) * Math.PI * 2 - Math.PI / 2;
       return {
@@ -86,6 +305,7 @@ export default function ConnectionMap(props: Props) {
     }));
     return [...discoveryNodes, ...ideaNodes, ...experienceNodes];
   }, [props.experiences, props.result]);
+  const nodes = useMemo(() => layoutMapNodes(rawNodes), [rawNodes]);
 
   const edges = useMemo(() => {
     const byExperience = new Map(
@@ -149,7 +369,10 @@ export default function ConnectionMap(props: Props) {
     : [];
 
   const embedding = props.result?.signals?.embedding;
-  const projection = embedding?.source === 'embedding' ? embedding.projection ?? [] : [];
+  const projection = useMemo(
+    () => (embedding?.source === 'embedding' ? embedding.projection ?? [] : []),
+    [embedding],
+  );
   const topics = props.result?.signals?.topics ?? [];
   const topicColor = (topicId?: string) => {
     const index = topics.findIndex((topic) => topic.id === topicId);
@@ -180,6 +403,24 @@ export default function ConnectionMap(props: Props) {
         .filter((item): item is { id: string; title: string; similarity: number } => Boolean(item))
     : [];
 
+  const scatterLayout = useMemo(
+    () =>
+      layoutScatter(
+        projection.flatMap((point) => {
+          const experience = props.experiences.find((item) => item.id === point.experienceId);
+          return experience
+            ? [{ experienceId: point.experienceId, x: point.x, y: point.y, title: experienceTitle(experience) }]
+            : [];
+        }),
+        hoveredPointId ?? selectedPointId,
+      ),
+    [projection, props.experiences, hoveredPointId, selectedPointId],
+  );
+  const scatterById = useMemo(
+    () => new Map(scatterLayout.map((point) => [point.experienceId, point])),
+    [scatterLayout],
+  );
+
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -204,8 +445,8 @@ export default function ConnectionMap(props: Props) {
           >
             {view === 'space' ? 'つながりマップへ' : '意味空間へ'}
           </button>
-          {view === 'map' && (
-            <div className="flex items-center gap-1" aria-label="マップの拡大縮小">
+          {(
+            <div className="flex items-center gap-1" aria-label="拡大縮小">
               <button onClick={() => setZoom((value) => Math.max(0.75, value - 0.15))} className="rounded-lg bg-white/5 p-1.5 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="縮小する"><Minus size={15} /></button>
               <span className="w-10 text-center text-[11px] text-slate-500">{Math.round(zoom * 100)}%</span>
               <button onClick={() => setZoom((value) => Math.min(1.6, value + 0.15))} className="rounded-lg bg-white/5 p-1.5 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="拡大する"><Plus size={15} /></button>
@@ -233,53 +474,79 @@ export default function ConnectionMap(props: Props) {
             <>
               <div className="relative h-[calc(100vh-210px)] min-h-[520px] overflow-hidden rounded-2xl border border-white/5 bg-[#0a1428]">
                 <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid meet" className="block h-full w-full" role="img" aria-label="経験ベクトルの散布図">
+                  <g transform={`translate(80 50) scale(${zoom}) translate(-80 -50)`}>
                   {[32, 64, 96, 128].map((value) => (
-                    <line key={`v-${value}`} x1={value} y1="4" x2={value} y2="96" stroke="rgba(148,163,184,.10)" strokeWidth="0.25" />
+                    <line key={`v-${value}`} x1={value} y1="4" x2={value} y2="96" stroke="rgba(148,163,184,.10)" strokeWidth={0.25 / zoom} />
                   ))}
                   {[25, 50, 75].map((value) => (
-                    <line key={`h-${value}`} x1="4" y1={value} x2="156" y2={value} stroke="rgba(148,163,184,.10)" strokeWidth="0.25" />
+                    <line key={`h-${value}`} x1="4" y1={value} x2="156" y2={value} stroke="rgba(148,163,184,.10)" strokeWidth={0.25 / zoom} />
                   ))}
-                  <line x1="80" y1="4" x2="80" y2="96" stroke="rgba(148,163,184,.22)" strokeWidth="0.3" />
+                  <line x1="80" y1="4" x2="80" y2="96" stroke="rgba(148,163,184,.22)" strokeWidth={0.3 / zoom} />
                   {projection.map((point) => {
                     const experience = props.experiences.find((item) => item.id === point.experienceId);
-                    if (!experience) return null;
-                    const cx = 80 + point.x * 68;
-                    const cy = 50 - point.y * 42;
+                    const layout = scatterById.get(point.experienceId);
+                    if (!experience || !layout) return null;
                     const selected = selectedPointId === point.experienceId;
+                    const hovered = hoveredPointId === point.experienceId;
+                    const scale = 1 / Math.sqrt(zoom);
                     return (
-                      <g key={point.experienceId}>
+                      <g
+                        key={point.experienceId}
+                        onMouseEnter={() => setHoveredPointId(point.experienceId)}
+                        onMouseLeave={() => setHoveredPointId(null)}
+                      >
+                        {layout.showLabel && Math.hypot(layout.labelX - layout.cx, layout.labelY - layout.cy) > 4.4 && (
+                          <line
+                            x1={layout.cx}
+                            y1={layout.cy}
+                            x2={layout.labelX}
+                            y2={layout.labelY - 0.7}
+                            stroke="rgba(148,163,184,.35)"
+                            strokeWidth={0.22 * scale}
+                          />
+                        )}
                         <circle
-                          cx={cx}
-                          cy={cy}
-                          r={selected ? 2.2 : 1.6}
-                          fill={topicColor(point.topicId)}
-                          fillOpacity={selected ? 1 : 0.85}
-                          stroke={selected ? '#ffffff' : 'rgba(255,255,255,.35)'}
-                          strokeWidth={selected ? 0.5 : 0.25}
+                          cx={layout.cx}
+                          cy={layout.cy}
+                          r={3.4 * scale}
+                          fill="transparent"
                           className="cursor-pointer"
                           onClick={() => setSelectedPointId(point.experienceId)}
                         >
                           <title>{experienceTitle(experience)}</title>
                         </circle>
-                        <text
-                          x={cx}
-                          y={cy - 2.8}
-                          fill="#cbd5e1"
-                          fontSize="2.1"
-                          textAnchor="middle"
-                          paintOrder="stroke"
-                          stroke="#0a1428"
-                          strokeWidth="0.5"
+                        <circle
+                          cx={layout.cx}
+                          cy={layout.cy}
+                          r={(selected || hovered ? 2.2 : 1.6) * scale}
+                          fill={topicColor(point.topicId)}
+                          fillOpacity={selected || hovered ? 1 : 0.85}
+                          stroke={selected ? '#ffffff' : 'rgba(255,255,255,.35)'}
+                          strokeWidth={(selected ? 0.5 : 0.25) * scale}
                           className="pointer-events-none"
-                        >
-                          {experienceTitle(experience).slice(0, 16)}
-                        </text>
+                        />
+                        {layout.showLabel && (
+                          <text
+                            x={layout.labelX}
+                            y={layout.labelY}
+                            fill={selected || hovered ? '#ffffff' : '#cbd5e1'}
+                            fontSize={SCATTER_FONT * scale}
+                            textAnchor={layout.anchor}
+                            paintOrder="stroke"
+                            stroke="#0a1428"
+                            strokeWidth={0.55 * scale}
+                            className="pointer-events-none"
+                          >
+                            {layout.label}
+                          </text>
+                        )}
                       </g>
                     );
                   })}
+                  </g>
                 </svg>
                 <p className="absolute bottom-3 left-4 text-[11px] text-slate-500">
-                  色＝話題のまとまり。軸に固定した意味はなく、距離は目安です。
+                  色＝話題のまとまり。軸に固定した意味はなく、距離は目安です。重なる名前は点に触れると出ます。
                 </p>
               </div>
 
@@ -385,8 +652,8 @@ export default function ConnectionMap(props: Props) {
                         />
                         {edge.kind === 'semantic' && typeof edge.similarity === 'number' && (
                           <text
-                            x={(edge.from.x + edge.to.x) / 2}
-                            y={(edge.from.y + edge.to.y) / 2}
+                            x={(edge.from.x + edge.to.x) / 2 + ((edge.to.y - edge.from.y) / Math.max(1, Math.hypot(edge.to.x - edge.from.x, edge.to.y - edge.from.y))) * (index % 2 === 0 ? 1.4 : -1.4)}
+                            y={(edge.from.y + edge.to.y) / 2 - ((edge.to.x - edge.from.x) / Math.max(1, Math.hypot(edge.to.x - edge.from.x, edge.to.y - edge.from.y))) * (index % 2 === 0 ? 1.4 : -1.4)}
                             fill="#94a3b8"
                             fontSize="1.8"
                             textAnchor="middle"
@@ -406,7 +673,7 @@ export default function ConnectionMap(props: Props) {
                     key={node.id}
                     onClick={() => setSelectedId(node.id)}
                     style={{ left: `${node.x}%`, top: `${node.y}%` }}
-                    className={`absolute max-w-[160px] -translate-x-1/2 -translate-y-1/2 rounded-full border px-3 py-1.5 text-[10px] font-medium leading-tight transition hover:scale-105 sm:text-xs ${KIND_CLASS[node.kind]} ${selected?.id === node.id ? 'scale-105 ring-2 ring-white/70' : ''}`}
+                    className={`absolute max-w-[140px] -translate-x-1/2 -translate-y-1/2 rounded-full border px-3 py-1.5 text-[10px] font-medium leading-tight transition hover:scale-105 sm:text-xs ${KIND_CLASS[node.kind]} ${selected?.id === node.id ? 'scale-105 ring-2 ring-white/70' : ''}`}
                   >
                     <span className="line-clamp-2">{node.label}</span>
                   </button>
