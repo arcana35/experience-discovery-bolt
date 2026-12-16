@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Experience } from '@/types/analysis';
 import useAppData from '@/hooks/useAppData';
 import Dashboard from '@/pages/Dashboard';
@@ -18,6 +18,8 @@ import {
   Lightbulb,
   Menu,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   PenLine,
   ScatterChart,
   Search,
@@ -65,6 +67,21 @@ const ALL_NAV = [...NAV, ...SECONDARY_NAV];
 export default function App() {
   const [page, setPage] = useState<PageId>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('eda2026:sidebar-collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('eda2026:sidebar-collapsed', sidebarCollapsed ? '1' : '0');
+    } catch {
+      // 保存できなくても表示切り替え自体は続ける
+    }
+  }, [sidebarCollapsed]);
+  const isCanvasPage = page === 'map' || page === 'space';
   const [editing, setEditing] = useState<Experience | null>(null);
   const [recordMode, setRecordMode] = useState<RecordMode>('free-text');
   const data = useAppData();
@@ -84,15 +101,25 @@ export default function App() {
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <button onClick={() => go('home')} className="flex items-center gap-3 px-2 py-1 text-left">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-300 via-cyan-400 to-violet-400 text-sm font-bold text-[#081225] shadow-lg shadow-sky-500/20">
-          26
-        </span>
-        <span>
-          <span className="block text-sm font-semibold leading-tight text-white">2026</span>
-          <span className="block text-[11px] leading-tight text-slate-500">Experience Discovery AI</span>
-        </span>
-      </button>
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={() => go('home')} className="flex items-center gap-3 px-2 py-1 text-left">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-400 text-sm font-bold text-[#081225]">
+            26
+          </span>
+          <span>
+            <span className="block text-sm font-semibold leading-tight text-white">2026</span>
+            <span className="block text-[11px] leading-tight text-slate-500">Experience Discovery AI</span>
+          </span>
+        </button>
+        <button
+          onClick={() => setSidebarCollapsed(true)}
+          className="hidden shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-white/5 hover:text-white lg:block"
+          aria-label="サイドバーを隠す"
+          title="サイドバーを隠す"
+        >
+          <PanelLeftClose size={18} />
+        </button>
+      </div>
 
       <nav className="mt-7 space-y-1" aria-label="主な画面">
         {NAV.map((item) => {
@@ -145,19 +172,30 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#081225] text-slate-200 antialiased">
-      <div className="pointer-events-none fixed inset-0">
-        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-sky-500/[0.07] blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-violet-500/[0.06] blur-3xl" />
-      </div>
-
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-white/5 bg-[#081225]/92 px-4 py-5 backdrop-blur-xl lg:block">
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-white/5 bg-[#0a1428] px-4 py-5 transition-transform duration-300 lg:block ${
+          sidebarCollapsed ? '-translate-x-full' : 'translate-x-0'
+        }`}
+        aria-hidden={sidebarCollapsed}
+      >
         {sidebar}
       </aside>
+      {sidebarCollapsed && (
+        <button
+          onClick={() => setSidebarCollapsed(false)}
+          className="fixed left-4 top-4 z-50 hidden items-center gap-2 rounded-xl border border-white/10 bg-[#0d1730] px-3 py-2 text-sm text-slate-200 shadow-lg shadow-black/30 transition hover:bg-[#12203a] lg:flex"
+          aria-label="サイドバーを表示する"
+          title="サイドバーを表示する"
+        >
+          <PanelLeftOpen size={17} />
+          メニュー
+        </button>
+      )}
 
       <header className="sticky top-0 z-40 border-b border-white/5 bg-[#081225]/90 backdrop-blur-lg lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <button onClick={() => go('home')} className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-sky-300 to-violet-400 text-xs font-bold text-[#081225]">26</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-400 text-xs font-bold text-[#081225]">26</span>
             <span className="text-sm font-semibold text-white">{ALL_NAV.find((item) => item.id === page)?.label}</span>
           </button>
           <button
@@ -176,8 +214,14 @@ export default function App() {
         )}
       </header>
 
-      <div className="relative lg:pl-72">
-        <main className="mx-auto w-full max-w-[1500px] px-4 py-6 pb-24 sm:px-6 sm:py-8 lg:px-10 lg:pb-10">
+      <div className={`relative transition-[padding] duration-300 ${sidebarCollapsed ? 'lg:pl-0' : 'lg:pl-72'}`}>
+        <main
+          className={`mx-auto w-full px-4 pb-24 sm:px-6 lg:pb-10 ${
+            isCanvasPage
+              ? `max-w-none py-4 sm:py-5 lg:px-6 ${sidebarCollapsed ? 'lg:pt-16' : ''}`
+              : `max-w-[1500px] py-6 sm:py-8 lg:px-10 ${sidebarCollapsed ? 'lg:pt-16' : ''}`
+          }`}
+        >
           {data.storageError && (
             <p className="mb-5 rounded-2xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-100">
               {data.storageError}
@@ -272,7 +316,7 @@ export default function App() {
           )}
         </main>
 
-        <footer className="relative hidden border-t border-white/5 py-6 text-center lg:block">
+        <footer className={`relative hidden border-t border-white/5 py-6 text-center ${isCanvasPage ? '' : 'lg:block'}`}>
           <p className="text-xs text-slate-600">{analysisResult?.source === 'api' ? '2026 — Experience Discovery AI' : '2026 — Experience Discovery AI'}</p>
         </footer>
       </div>
