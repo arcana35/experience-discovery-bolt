@@ -123,7 +123,7 @@ export interface TimeSignal {
 }
 
 /**
- * Embedding導入前の軽量な「いつもと違う経験」候補。
+ * 「いつもと違う経験」候補。
  * 異常や問題の判定ではなく、新しい関心や変化に気づくための材料。
  */
 export interface NoveltySignal {
@@ -136,8 +136,8 @@ export interface NoveltySignal {
 }
 
 /**
- * 話題の仮クラスター。
- * 現在はカテゴリとキーワード、将来はEmbeddingクラスタリングへ差し替える。
+ * 話題クラスター。
+ * Embeddingが使える時は意味の近さ、失敗時はカテゴリとキーワードで作る。
  */
 export interface TopicCluster {
   id: string;
@@ -145,7 +145,7 @@ export interface TopicCluster {
   experienceIds: string[];
   representativeExperienceIds: string[];
   keywords: string[];
-  /** Embedding導入後に使う。現在の軽量版では未設定。 */
+  /** クラスター内の平均cosine similarity。単独経験では未設定。 */
   averageSimilarity?: number;
   firstSeenAt: string;
   lastSeenAt: string;
@@ -153,9 +153,47 @@ export interface TopicCluster {
   confidence: SignalConfidence;
 }
 
+export interface ExperienceEmbedding {
+  experienceId: string;
+  model: string;
+  dimensions: number;
+  vector: number[];
+  sourceHash: string;
+  updatedAt: string;
+}
+
+export type EmbeddingRelationKind = 'close' | 'distant' | 'contrast';
+
+export interface EmbeddingPair {
+  aExperienceId: string;
+  bExperienceId: string;
+  /** cosine similarity。発見の正しさではなく、意味の近さの目安。 */
+  similarity: number;
+  relation: EmbeddingRelationKind;
+  reason: string;
+}
+
+export interface RelatedExperience {
+  experienceId: string;
+  similarity: number;
+}
+
+export interface EmbeddingSignals {
+  model: string;
+  dimensions: number;
+  source: 'embedding' | 'fallback';
+  pairs: EmbeddingPair[];
+  closePairs: EmbeddingPair[];
+  distantPairs: EmbeddingPair[];
+  contrastPairs: EmbeddingPair[];
+  relatedByExperience: Record<string, RelatedExperience[]>;
+  fallbackReason?: string;
+}
+
 export interface DiscoverySignals {
-  /** 現在はカテゴリ・キーワードの重なり。意味の近さそのものではない。 */
+  /** Embedding成功時は意味の近さ、失敗時はカテゴリ・キーワードの重なり。 */
   relatedness?: number;
+  relatednessSource?: 'embedding' | 'category-keyword';
   emotion?: string;
   timeTrend?: string;
   novelty?: string;
@@ -171,7 +209,8 @@ export interface AnalysisSignals {
   novelty: NoveltySignal[];
   topics: TopicCluster[];
   generatedAt: string;
-  method: 'lightweight-rules';
+  method: 'lightweight-rules' | 'embedding+lightweight-rules';
+  embedding?: EmbeddingSignals;
   limitations: string[];
 }
 
