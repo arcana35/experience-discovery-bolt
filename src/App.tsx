@@ -196,6 +196,7 @@ export default function App() {
               analysis={data.analysis}
               feedback={data.discoveryFeedback}
               onRun={data.runAnalysis}
+              onCancel={data.cancelAnalysis}
               onFeedback={data.setFeedback}
               onGoIdeas={() => go('ideas')}
               onGoExperience={() => go('record')}
