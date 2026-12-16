@@ -6,6 +6,7 @@ import type {
   Experience,
   Idea,
   IdeaFeedback,
+  DiscoveryFeedbackSummary,
   IdeaStatus,
 } from '@/types/analysis';
 import { buildIdeaPreferenceProfile } from '@/lib/ideaPreferences';
@@ -167,9 +168,25 @@ function useAppData() {
       },
     });
     try {
+      const previous = previousResultRef.current;
+      const discoveryFeedbackSummary: DiscoveryFeedbackSummary | undefined =
+        previous && Object.keys(discoveryFeedback).length > 0
+          ? {
+              fits: previous.discoveries
+                .filter((d, i) => discoveryFeedback[d.id ?? `discovery-${i}`] === 'fits')
+                .map((d) => d.title),
+              slightlyOff: previous.discoveries
+                .filter((d, i) => discoveryFeedback[d.id ?? `discovery-${i}`] === 'slightly-off')
+                .map((d) => d.title),
+              doesNotFit: previous.discoveries
+                .filter((d, i) => discoveryFeedback[d.id ?? `discovery-${i}`] === 'does-not-fit')
+                .map((d) => d.title),
+            }
+          : undefined;
       const result = await analyzeWithRetry(sourceExperiences, {
         signal: controller.signal,
         preferenceProfile: ideaPreferenceProfile,
+        discoveryFeedback: discoveryFeedbackSummary,
         onProgress: (progress) => {
           if (!controller.signal.aborted) {
             setAnalysis({ status: 'loading', progress });
@@ -218,8 +235,13 @@ function useAppData() {
     analysisAbortRef.current?.abort();
   };
 
-  const setFeedback = (discoveryId: string, feedback: DiscoveryFeedback) => {
-    const next = { ...discoveryFeedback, [discoveryId]: feedback };
+  const setFeedback = (
+    discoveryId: string,
+    feedback: DiscoveryFeedback | null,
+  ) => {
+    const next = { ...discoveryFeedback };
+    if (feedback) next[discoveryId] = feedback;
+    else delete next[discoveryId];
     setDiscoveryFeedback(next);
     saveDiscoveryFeedback(next);
   };
@@ -237,9 +259,16 @@ function useAppData() {
   const setIdeaFeedback = (
     idea: Idea,
     ideaId: string,
-    verdict: IdeaFeedback['verdict'],
+    verdict: IdeaFeedback['verdict'] | null,
     reasons: IdeaFeedback['reasons'],
   ) => {
+    if (!verdict) {
+      const next = { ...ideaFeedback };
+      delete next[ideaId];
+      setIdeaFeedbackState(next);
+      saveIdeaFeedback(next);
+      return;
+    }
     const next: Record<string, IdeaFeedback> = {
       ...ideaFeedback,
       [ideaId]: {
