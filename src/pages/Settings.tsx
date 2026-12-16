@@ -18,7 +18,7 @@ export default function Settings(props: Props) {
       <PageHeader
         icon={<SettingsIcon size={20} />}
         title="設定"
-        subtitle="サンプル、保存データ、プライバシー、分析接続の範囲を確認できます。"
+        subtitle="保存・送信・分析接続の詳細です。"
       />
       {message && (
         <p className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-100">{message}</p>

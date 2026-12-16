@@ -6,9 +6,14 @@ import { KIND_LABEL, experienceTitle } from '@/lib/experienceUtils';
 import { Minus, Network, Plus, RotateCcw, ScatterChart, X } from 'lucide-react';
 
 interface Props {
+  // 'space' はベクトル散布図（意味空間）、'map' は経験・発見・アイデアの関係図。
+  // サイドバーでは別項目として扱い、このコンポーネントは表示だけを共有する。
+  mode: 'map' | 'space';
   experiences: Experience[];
   result: AnalysisResult | null;
   onGoAnalysis: () => void;
+  onGoMap: () => void;
+  onGoSpace: () => void;
 }
 
 type NodeKind = 'experience' | 'discovery' | 'idea';
@@ -42,7 +47,7 @@ const TOPIC_COLORS = [
 export default function ConnectionMap(props: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [view, setView] = useState<'map' | 'space'>('map');
+  const view = props.mode;
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
 
   const nodes = useMemo<MapNode[]>(() => {
@@ -168,19 +173,22 @@ export default function ConnectionMap(props: Props) {
   return (
     <div>
       <PageHeader
-        icon={<Network size={20} />}
-        title="つながりマップ"
-        subtitle="経験、発見・傾向、アイデアのつながりを見渡します。経験同士の青い線は意味の近さで、太いほど近い組み合わせです。"
+        icon={view === 'space' ? <ScatterChart size={20} /> : <Network size={20} />}
+        title={view === 'space' ? '意味空間' : 'つながりマップ'}
+        subtitle={view === 'space' ? '近い点ほど、意味が近い経験です。' : '経験・発見・アイデアの関係図です。'}
         action={
-          <div className="flex items-center gap-1.5" aria-label="マップの拡大縮小">
-            <button onClick={() => setZoom((value) => Math.max(0.75, value - 0.15))} className="rounded-lg bg-white/5 p-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="縮小する"><Minus size={16} /></button>
-            <span className="w-12 text-center text-xs text-slate-400">{Math.round(zoom * 100)}%</span>
-            <button onClick={() => setZoom((value) => Math.min(1.6, value + 0.15))} className="rounded-lg bg-white/5 p-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="拡大する"><Plus size={16} /></button>
-            <button onClick={() => setZoom(1)} className="rounded-lg bg-white/5 p-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="元の大きさに戻す"><RotateCcw size={16} /></button>
-          </div>
+          view === 'map' ? (
+            <div className="flex items-center gap-1.5" aria-label="マップの拡大縮小">
+              <button onClick={() => setZoom((value) => Math.max(0.75, value - 0.15))} className="rounded-lg bg-white/5 p-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="縮小する"><Minus size={16} /></button>
+              <span className="w-12 text-center text-xs text-slate-400">{Math.round(zoom * 100)}%</span>
+              <button onClick={() => setZoom((value) => Math.min(1.6, value + 0.15))} className="rounded-lg bg-white/5 p-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="拡大する"><Plus size={16} /></button>
+              <button onClick={() => setZoom(1)} className="rounded-lg bg-white/5 p-2 text-slate-300 ring-1 ring-white/10 hover:bg-white/10" aria-label="元の大きさに戻す"><RotateCcw size={16} /></button>
+            </div>
+          ) : undefined
         }
       />
 
+      {view === 'map' && (
       <div className="mb-4 flex flex-wrap gap-3 text-xs text-slate-400">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-sky-300" /> 経験</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-fuchsia-300" /> 発見・傾向</span>
@@ -189,39 +197,32 @@ export default function ConnectionMap(props: Props) {
           <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-6 rounded bg-sky-300" /> 経験同士の意味の近さ（数字は類似度）</span>
         )}
       </div>
-
-      <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="マップ表示の切り替え">
-        <button
-          role="tab"
-          aria-selected={view === 'map'}
-          onClick={() => setView('map')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm ring-1 transition ${view === 'map' ? 'bg-fuchsia-400/15 text-fuchsia-100 ring-fuchsia-300/40' : 'bg-white/5 text-slate-300 ring-white/10 hover:bg-white/10'}`}
-        >
-          <Network size={16} /> つながり
-        </button>
-        <button
-          role="tab"
-          aria-selected={view === 'space'}
-          onClick={() => setView('space')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm ring-1 transition ${view === 'space' ? 'bg-sky-400/15 text-sky-100 ring-sky-300/40' : 'bg-white/5 text-slate-300 ring-white/10 hover:bg-white/10'}`}
-        >
-          <ScatterChart size={16} /> 意味空間（ベクトル）
-        </button>
-      </div>
+      )}
+      <p className="mb-5 text-xs text-slate-500">
+        {view === 'space' ? (
+          <>関係図で見たいときは <button onClick={props.onGoMap} className="text-sky-300 hover:text-sky-200">つながりマップ</button> へ。</>
+        ) : (
+          <>ベクトルの配置で見たいときは <button onClick={props.onGoSpace} className="text-sky-300 hover:text-sky-200">意味空間</button> へ。</>
+        )}
+      </p>
 
       {view === 'space' ? (
         <section className="rounded-3xl border border-white/5 bg-[#0b0b1a] p-5 sm:p-6" aria-label="意味空間">
-          <h2 className="text-base font-medium text-white">意味の配置（2次元射影）</h2>
-          <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-400">
-            経験ベクトルをPCAで2次元へ射影した散布図です。点が近いほど意味が近い経験で、色は話題クラスターを表します。縦軸・横軸自体に固定した意味はないため、軸の名前で性格や能力を判断しないでください。
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="text-sm font-medium text-white">経験ベクトルの散布図</h2>
+            <span className="text-xs text-slate-500">色＝話題のまとまり</span>
+            <details className="text-xs text-slate-500">
+              <summary className="cursor-pointer text-slate-400 hover:text-slate-200">読み方</summary>
+              <p className="mt-1 max-w-xl leading-relaxed">PCAで2次元へ射影しています。軸自体に固定した意味はなく、距離は目安です。</p>
+            </details>
+          </div>
           {projection.length === 0 ? (
             <div className="mt-6 rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-10 text-center">
               <ScatterChart className="mx-auto mb-3 text-sky-300/50" size={28} />
               <p className="mx-auto max-w-xl text-sm leading-relaxed text-slate-400">
                 {embedding?.source === 'fallback'
-                  ? 'Embeddingを使えなかったため、意味空間は表示できません。現在の話題分けはカテゴリ・キーワードによる代替判定です。通信できる環境で分析を再実行してください。'
-                  : 'まだベクトルが計算されていません。発見画面で分析を実行すると、経験の意味の配置がここに現れます。'}
+                  ? 'Embeddingを使えなかったため表示できません。分析を再実行してください。'
+                  : '分析を実行すると、ここに経験の配置が現れます。'}
               </p>
               <button onClick={props.onGoAnalysis} className="mt-4 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400">
                 発見で分析する
@@ -278,9 +279,7 @@ export default function ConnectionMap(props: Props) {
                       );
                     })}
                   </svg>
-                  <p className="border-t border-white/5 px-4 py-3 text-[11px] leading-relaxed text-slate-500">
-                    点をクリックすると経験の詳細と、意味が近い経験を表示します。距離は射影後の目安で、元のベクトルの類似度とは完全には一致しません。
-                  </p>
+                  <p className="border-t border-white/5 px-4 py-2.5 text-[11px] text-slate-500">点を選ぶと詳細が出ます。</p>
                 </div>
                 <aside>
                   {selectedPointExperience ? (
@@ -313,7 +312,7 @@ export default function ConnectionMap(props: Props) {
                   ) : (
                     <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center">
                       <ScatterChart className="mx-auto mb-3 text-sky-300/50" size={24} />
-                      <p className="text-sm leading-relaxed text-slate-400">点を選ぶと、経験の詳細と近い経験がここに表示されます。</p>
+                      <p className="text-sm text-slate-400">点を選んでください。</p>
                     </div>
                   )}
                   {topics.length > 0 && (
@@ -440,8 +439,7 @@ export default function ConnectionMap(props: Props) {
           ) : (
             <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center">
               <Network className="mx-auto mb-3 text-fuchsia-300/50" size={24} />
-              <p className="text-sm leading-relaxed text-slate-400">丸を選ぶと、詳細と関連する経験がここに表示されます。</p>
-              {!props.result && <p className="mt-3 text-xs leading-relaxed text-slate-500">分析前は経験だけが表示されます。発見とアイデアは分析後に加わります。</p>}
+              <p className="text-sm text-slate-400">丸を選んでください。</p>
             </div>
           )}
         </aside>

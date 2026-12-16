@@ -72,7 +72,7 @@ export default function Analysis(props: Props) {
       <PageHeader
         icon={<Search size={20} />}
         title="発見"
-        subtitle="経験を横断して、興味・行動・動機・成長・隠れた共通パターンを仮説として見つけます。性格や能力は断定せず、根拠を必ず示します。"
+        subtitle="経験同士のつながりを、根拠付きの仮説として出します。"
         action={
           <button
             onClick={props.onRun}
@@ -93,11 +93,6 @@ export default function Analysis(props: Props) {
               ? 'Adaption接続設定済み（分析時に確認）'
               : 'デモ分析'}
         </span>
-        <span className="text-xs text-slate-500">
-          {isAdaptionAnalysisConfigured
-            ? '分析時に経験文とシグナル要約をサーバー経由でAdaptionへ送ります。写真データは送りません。失敗時はデモ分析へ戻ります。'
-            : 'Adaptionには接続せず、このブラウザ内のデモ分析を使います。'}
-        </span>
       </div>
 
       {props.experiences.length > 0 && (
@@ -106,7 +101,7 @@ export default function Analysis(props: Props) {
 
       {props.experiences.length === 0 && (
         <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
-          <p className="text-sm text-slate-400">まず経験を記録してください。初見デモでは固定サンプル6件から始められます。</p>
+          <p className="text-sm text-slate-400">まず経験を記録してください。</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2.5">
             <button onClick={props.onLoadSamples} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 hover:bg-violet-400/20">
               <Sparkles size={16} /> サンプル6件を入れる
@@ -121,8 +116,8 @@ export default function Analysis(props: Props) {
       {props.experiences.length > 0 && props.analysis.status === 'idle' && (
         <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-10 text-center">
           <Sparkles className="mx-auto mb-3 text-sky-400/60" size={28} />
-          <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。「分析を実行する」を押すと、発見・根拠・シグナル・アイデアまで進めます。</p>
-          <p className="mt-2 text-xs text-slate-500">{isAdaptionAnalysisConfigured ? '分析時だけブラウザ内でEmbeddingを計算し、初回は約135MBのモデル取得があります。その後、経験文とシグナル要約をAdaptionへ送ります。写真データは送りません。' : '発見とアイデアはデモ分析です。分析時だけブラウザ内でEmbeddingを計算し、初回は約135MBのモデル取得があります。経験文は外部へ送りません。'}</p>
+          <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。分析を実行してください。</p>
+          <p className="mt-2 text-xs text-slate-500">初回だけモデル取得（約135MB）があります。詳細は設定へ。</p>
         </div>
       )}
 
@@ -132,9 +127,7 @@ export default function Analysis(props: Props) {
             <div>
               <h2 className="text-sm font-medium text-white">分析しています</h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-300">{loadingProgress.message}</p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                {isAdaptionAnalysisConfigured ? '初回だけEmbeddingモデル（約135MB）を取得します。その後、経験文とシグナル要約をサーバー経由でAdaptionへ送ります。写真データは送りません。' : '初回だけEmbeddingモデル（約135MB）を取得します。モデル取得のための通信であり、経験文は外部へ送りません。'}
-              </p>
+              <p className="mt-1 text-xs text-slate-500">初回だけモデル取得（約135MB）があります。</p>
             </div>
             <button onClick={props.onCancel} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
               <X size={15} /> キャンセル
@@ -180,27 +173,16 @@ export default function Analysis(props: Props) {
 
       {result && (
         <>
-          <p className="mb-6 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs leading-relaxed text-amber-100">
-            {result.source === 'mock'
-              ? isAdaptionAnalysisConfigured
-                ? '今回はデモ分析の結果です。Adaption未設定・接続失敗・応答不正のいずれかで、自動的にモックへ戻りました。'
-                : '現在はデモ分析で動作しています。Adaption接続設定はまだ有効ではありません。'
-              : 'Adaption接続済み分析の結果を表示しています。'}
-            {signals.embedding?.source === 'embedding'
-              ? '意味の近さはブラウザ内Embeddingで計算しました。類似度は発見の正しさではありません。'
-              : signals.embedding?.source === 'fallback'
-                ? 'Embeddingを使えなかったため、カテゴリ・キーワード判定で分析しました。'
-                : ''}
-            発見はすべて仮説です。根拠が弱い場合は確信度を低く表示します。
+          <p className="mb-5 text-xs text-slate-500">
+            {result.source === 'mock' ? 'デモ分析の結果です。' : 'Adaption分析の結果です。'}
+            {signals.embedding?.source === 'fallback' ? ' Embeddingは使えず軽量判定です。' : ''}
+            発見はすべて仮説です。
           </p>
           {signals.embedding?.source === 'embedding' && (
-            <section className="mb-8 rounded-3xl border border-white/5 bg-white/[0.03] p-5" aria-label="Embeddingで見つけた関係">
-              <h2 className="flex items-center gap-2 text-sm font-medium text-white">
+            <details className="mb-6 rounded-3xl border border-white/5 bg-white/[0.02] px-5 py-4" aria-label="Embeddingで見つけた関係">
+              <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-white marker:text-slate-500">
                 <Network size={16} className="text-sky-300" /> 意味の近さで見つけた関係
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                近い経験、少し離れた経験、意味は近いのに感情や評価が対照的な経験を分けています。数値は発見の正しさではありません。
-              </p>
+              </summary>
               <div className="mt-4 grid gap-4 lg:grid-cols-3">
                 {([
                   ['近い経験', signals.embedding.closePairs],
@@ -231,7 +213,7 @@ export default function Analysis(props: Props) {
                   </div>
                 ))}
               </div>
-            </section>
+            </details>
           )}
           <h2 className="mb-4 text-sm font-medium text-slate-300">発見 <span className="text-slate-500">{result.discoveries.length}件</span></h2>
           <div className="grid gap-4 lg:grid-cols-2">
@@ -247,11 +229,13 @@ export default function Analysis(props: Props) {
                       </span>
                     )}
                     <span className="text-[11px] text-slate-500">仮説</span>
-                    {discovery.confidence && <span className="text-[11px] text-slate-400">確信度：{discovery.confidence}</span>}
-                    <span className="ml-auto text-[11px] text-slate-600">{formatDateTime(discovery.discoveredAt ?? result.analyzedAt)}</span>
+                    <span className="ml-auto text-[11px] text-slate-500">根拠 {discovery.evidenceExperienceIds.length}件</span>
                   </div>
                   <h3 className="font-medium leading-relaxed text-white">{discovery.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-400">{discovery.description}</p>
+                  <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-400">{discovery.description}</p>
+                  <details className="mt-4">
+                    <summary className="cursor-pointer text-xs font-medium text-sky-300 hover:text-sky-200">なぜ？</summary>
+                    <div className="mt-3">
                   {discovery.reason && (
                     <p className="mt-3 rounded-xl bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-slate-400">
                       <span className="font-medium text-slate-300">理由：</span>{discovery.reason}
@@ -309,8 +293,14 @@ export default function Analysis(props: Props) {
                       {discovery.uncertainty}
                     </p>
                   )}
+                      <p className="mt-3 text-[11px] text-slate-600">
+                        {discovery.confidence ? `確信度：${discovery.confidence} ・ ` : ''}
+                        {formatDateTime(discovery.discoveredAt ?? result.analyzedAt)}
+                      </p>
+                    </div>
+                  </details>
                   <div className="mt-5 border-t border-white/5 pt-4">
-                    <p className="mb-2 text-xs text-slate-500">この発見はどう感じますか？</p>
+                    <p className="mb-2 text-xs text-slate-500">当てはまりますか？</p>
                     <div className="flex flex-wrap gap-2">
                       {FEEDBACK_OPTIONS.map(([value, label]) => (
                         <button

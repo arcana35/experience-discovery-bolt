@@ -92,50 +92,14 @@ export default function IdeaDiscovery(props: Props) {
       .filter((experience): experience is Experience => Boolean(experience));
 
     return (
-      <div className="mt-5 space-y-4 text-sm">
-        <div>
-          <p className="mb-1 text-xs font-medium text-sky-300/80">着想の根拠</p>
-          <p className="leading-relaxed text-slate-400">{idea.reason}</p>
-        </div>
+      <div className="mt-4 space-y-4 text-sm">
         <div>
           <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-emerald-300/80"><Footprints size={13} /> 最初の一歩</p>
           <p className="rounded-xl bg-emerald-400/5 px-4 py-3 leading-relaxed text-slate-200 ring-1 ring-emerald-400/15">{idea.firstStep}</p>
         </div>
-        {idea.featureLabels?.length ? (
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-400">活用している特徴</p>
-            <div className="flex flex-wrap gap-2">
-              {idea.featureLabels.map((label) => <span key={label} className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-100 ring-1 ring-violet-300/25">{label}</span>)}
-            </div>
-          </div>
-        ) : null}
-        {related.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-400">関連する発見</p>
-            <ul className="space-y-1.5">
-              {related.map((discovery) => <li key={discovery.id ?? discovery.title} className="text-xs leading-relaxed text-slate-300"><span className="mr-1.5 text-slate-500">→</span>{discovery.title}</li>)}
-            </ul>
-          </div>
-        )}
-        {evidence.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-400">根拠となった経験</p>
-            <div className="flex flex-wrap gap-2">
-              {evidence.map((experience) => <span key={experience.id} className="rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-100 ring-1 ring-sky-300/20">{experienceTitle(experience)}</span>)}
-            </div>
-          </div>
-        )}
-        {idea.preferenceNote && (
-          <p className="rounded-xl border border-pink-400/20 bg-pink-400/5 px-4 py-3 text-xs leading-relaxed text-pink-100">
-            好みの反映：{idea.preferenceNote}
-          </p>
-        )}
         <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
           <p className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
-            <Heart size={13} className="text-pink-300" /> このアイデアへの反応
-          </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            反応は「最近の好み」として集計し、次回のアイデアの方向・難易度・並び順へ反映します。性格の判定には使いません。
+            <Heart size={13} className="text-pink-300" /> 反応
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {VERDICTS.map((verdict) => {
@@ -200,6 +164,42 @@ export default function IdeaDiscovery(props: Props) {
             </div>
           )}
         </div>
+        <details open={detailed || undefined}>
+          <summary className="cursor-pointer text-xs font-medium text-sky-300 hover:text-sky-200">理由と根拠</summary>
+          <div className="mt-3 space-y-4">
+        <div>
+          <p className="mb-1 text-xs font-medium text-sky-300/80">着想の根拠</p>
+          <p className="leading-relaxed text-slate-400">{idea.reason}</p>
+        </div>
+        {idea.featureLabels?.length ? (
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-400">活用している特徴</p>
+            <div className="flex flex-wrap gap-2">
+              {idea.featureLabels.map((label) => <span key={label} className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-100 ring-1 ring-violet-300/25">{label}</span>)}
+            </div>
+          </div>
+        ) : null}
+        {related.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-400">関連する発見</p>
+            <ul className="space-y-1.5">
+              {related.map((discovery) => <li key={discovery.id ?? discovery.title} className="text-xs leading-relaxed text-slate-300"><span className="mr-1.5 text-slate-500">→</span>{discovery.title}</li>)}
+            </ul>
+          </div>
+        )}
+        {evidence.length > 0 && (
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-400">根拠となった経験</p>
+            <div className="flex flex-wrap gap-2">
+              {evidence.map((experience) => <span key={experience.id} className="rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-100 ring-1 ring-sky-300/20">{experienceTitle(experience)}</span>)}
+            </div>
+          </div>
+        )}
+        {idea.preferenceNote && (
+          <p className="rounded-xl border border-pink-400/20 bg-pink-400/5 px-4 py-3 text-xs leading-relaxed text-pink-100">
+            好みの反映：{idea.preferenceNote}
+          </p>
+        )}
         <div className="border-t border-white/5 pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -232,6 +232,8 @@ export default function IdeaDiscovery(props: Props) {
             {!detailed && state?.saved && <span className="text-xs text-amber-200">状態：{state.status}</span>}
           </div>
         </div>
+          </div>
+        </details>
       </div>
     );
   };
@@ -241,53 +243,46 @@ export default function IdeaDiscovery(props: Props) {
       <PageHeader
         icon={<Lightbulb size={20} />}
         title="アイデア"
-        subtitle="発見をもとに、すぐ試せる案、新しい分野の案、意外な組み合わせの案を提案します。気に入ったものは保存して状態を変えられます。"
+        subtitle="発見から生まれた、次の挑戦の案です。"
       />
-      <p className={`mb-4 rounded-2xl border px-4 py-3 text-xs ${result.source === 'api' ? 'border-emerald-400/20 bg-emerald-400/5 text-emerald-100' : 'border-amber-400/20 bg-amber-400/5 text-amber-100'}`}>
-        {result.source === 'api'
-          ? 'Adaption接続済み分析のアイデアです。'
-          : '現在はデモ分析のアイデアです。'}
-      </p>
-      <section className="mb-6 rounded-3xl border border-pink-400/20 bg-pink-400/5 p-5" aria-label="最近の好み">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
-            <h2 className="flex items-center gap-2 text-sm font-medium text-white">
-              <Heart size={16} className="text-pink-300" /> 最近の好み（フィードバック{props.preferenceProfile.feedbackCount}件）
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-300">{props.preferenceProfile.summary}</p>
-            <div className="mt-3 flex flex-wrap gap-2 text-[11px]">
-              {props.preferenceProfile.likedDirections
-                .filter((item) => item.score > 0)
-                .map((item) => (
-                  <span key={item.direction} className="rounded-full bg-pink-400/10 px-2.5 py-1 text-pink-100 ring-1 ring-pink-300/25">
-                    好きな方向：{IDEA_DIRECTION_LABEL[item.direction]}
-                  </span>
-                ))}
-              {props.preferenceProfile.likedLabels.map((item) => (
-                <span key={item.label} className="rounded-full bg-violet-400/10 px-2.5 py-1 text-violet-100 ring-1 ring-violet-300/25">
-                  {item.label}
+      {result.source !== 'api' && <p className="mb-4 text-xs text-slate-500">デモ分析のアイデアです。</p>}
+      <section className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl border border-pink-400/15 bg-pink-400/5 px-5 py-3.5" aria-label="最近の好み">
+        <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-300">
+          <Heart size={15} className="shrink-0 text-pink-300" />
+          <span className="line-clamp-2">{props.preferenceProfile.summary}</span>
+        </p>
+        <details className="w-full text-xs text-slate-400 sm:w-auto">
+          <summary className="cursor-pointer text-slate-400 hover:text-slate-200">好みの内訳</summary>
+          <div className="mt-2 flex max-w-xl flex-wrap gap-1.5">
+            <span className="rounded-full bg-white/5 px-2.5 py-1 ring-1 ring-white/10">反応 {props.preferenceProfile.feedbackCount}件</span>
+            {props.preferenceProfile.likedDirections
+              .filter((item) => item.score > 0)
+              .map((item) => (
+                <span key={item.direction} className="rounded-full bg-pink-400/10 px-2.5 py-1 text-pink-100 ring-1 ring-pink-300/25">
+                  {IDEA_DIRECTION_LABEL[item.direction]}
                 </span>
               ))}
-              {props.preferenceProfile.preferredDifficulty && (
-                <span className="rounded-full bg-sky-400/10 px-2.5 py-1 text-sky-100 ring-1 ring-sky-300/25">
-                  合いやすい難易度：{props.preferenceProfile.preferredDifficulty}
-                </span>
-              )}
-            </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-              これは直近の反応の集計で、性格の断定ではありません。反応するほど、次回のアイデアが今の好みに寄っていきます。
-            </p>
+            {props.preferenceProfile.likedLabels.map((item) => (
+              <span key={item.label} className="rounded-full bg-violet-400/10 px-2.5 py-1 text-violet-100 ring-1 ring-violet-300/25">
+                {item.label}
+              </span>
+            ))}
+            {props.preferenceProfile.preferredDifficulty && (
+              <span className="rounded-full bg-sky-400/10 px-2.5 py-1 text-sky-100 ring-1 ring-sky-300/25">
+                難易度：{props.preferenceProfile.preferredDifficulty}
+              </span>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={props.onRegenerate}
-            disabled={props.regenerating}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-pink-500/25 transition hover:bg-pink-400 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <RefreshCw size={16} className={props.regenerating ? 'animate-spin' : ''} />
-            {props.regenerating ? '再生成中…' : '好みを反映して再生成'}
-          </button>
-        </div>
+        </details>
+        <button
+          type="button"
+          onClick={props.onRegenerate}
+          disabled={props.regenerating}
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-pink-400 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <RefreshCw size={14} className={props.regenerating ? 'animate-spin' : ''} />
+          {props.regenerating ? '再生成中…' : '好みを反映して再生成'}
+        </button>
       </section>
       <div className="grid gap-5 lg:grid-cols-2">
         {[...result.ideas]
@@ -311,7 +306,7 @@ export default function IdeaDiscovery(props: Props) {
               <button onClick={() => setSelectedId(ideaId)} className="text-left">
                 <h2 className="text-lg font-semibold leading-snug text-white hover:text-sky-100">{idea.title}</h2>
               </button>
-              <p className="mt-2.5 text-sm leading-relaxed text-slate-300">{idea.summary}</p>
+              <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-300">{idea.summary}</p>
               {renderDetails(idea, index)}
               <button onClick={() => setSelectedId(ideaId)} className="mt-4 inline-flex w-fit items-center gap-1 text-xs text-sky-300 hover:text-sky-200">詳細を開く <ArrowRight size={14} /></button>
             </Card>
