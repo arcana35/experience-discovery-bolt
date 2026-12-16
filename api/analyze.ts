@@ -1,0 +1,468 @@
+/**
+ * Vercel Function: POST /api/analyze
+ *
+ * Adaption Responses APIへの接続をサーバー側だけで行う。
+ * - APIキーは環境変数 ADAPTION_API_KEY から読む。ブラウザへは渡さない。
+ * - キー未設定時は 503 を返し、クライアントがモック分析へフォールバックする。
+ * - 写真dataUrlは受け取っても破棄し、説明文だけをAdaptionへ送る。
+ */
+
+const ADAPTION_RESPONSES_ENDPOINT =
+  'https://api.prod.adaptionlabs.ai/api/v1/responses';
+const DEFAULT_MODEL = 'qwen3.5-397b';
+const UPSTREAM_TIMEOUT_MS = 50_000;
+const MAX_EXPERIENCES = 100;
+
+interface ApiRequest {
+  method?: string;
+  body?: unknown;
+}
+
+interface ApiResponse {
+  status: (code: number) => ApiResponse;
+  json: (body: unknown) => void;
+  setHeader: (name: string, value: string) => void;
+}
+
+type JsonRecord = Record<string, unknown>;
+
+interface SanitizedExperience {
+  id: string;
+  title: string;
+  body: string;
+  date?: string;
+  categories: string[];
+  photoDescription?: string;
+  answers?: JsonRecord;
+  ratings?: JsonRecord;
+  createdAt?: string;
+}
+
+const DISCOVERY_KINDS = new Set([
+  'interest',
+  'behavior',
+  'motivation',
+  'growth',
+  'hidden',
+  'contradiction',
+]);
+const CONFIDENCES = new Set(['高', '中', '低']);
+const IDEA_DIRECTIONS = new Set(['practical', 'exploratory', 'unexpected']);
+const IDEA_DIFFICULTIES = new Set(['易しい', '普通', '難しい']);
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function cleanString(value: unknown, maxLength: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function cleanStringArray(
+  value: unknown,
+  maxItems: number,
+  maxLength: number,
+): string[] {
+  if (!Array.isArray(value)) return [];
+  const result: string[] = [];
+  for (const item of value) {
+    const cleaned = cleanString(item, maxLength);
+    if (cleaned && !result.includes(cleaned)) result.push(cleaned);
+    if (result.length >= maxItems) break;
+  }
+  return result;
+}
+
+function cleanNumberRecord(
+  value: unknown,
+  allowedKeys: string[],
+): JsonRecord | undefined {
+  if (!isRecord(value)) return undefined;
+  const result: JsonRecord = {};
+  for (const key of allowedKeys) {
+    const item = value[key];
+    if (typeof item === 'number' && Number.isFinite(item)) {
+      result[key] = Math.max(0, Math.min(5, item));
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+function cleanAnswers(value: unknown): JsonRecord | undefined {
+  if (!isRecord(value)) return undefined;
+  const result: JsonRecord = {};
+
+  if (isRecord(value.yesNo)) {
+    const yesNo: JsonRecord = {};
+    for (const [key, answer] of Object.entries(value.yesNo).slice(0, 20)) {
+      if (answer === 'yes' || answer === 'no' || answer === 'unknown') {
+        yesNo[cleanString(key, 120)] = answer;
+      }
+    }
+    if (Object.keys(yesNo).length > 0) result.yesNo = yesNo;
+  }
+
+  const choices = cleanStringArray(value.choices, 20, 160);
+  if (choices.length > 0) result.choices = choices;
+
+  const otherChoice = cleanString(value.otherChoice, 300);
+  if (otherChoice) result.otherChoice = otherChoice;
+
+  if (isRecord(value.followUps)) {
+    const followUps: JsonRecord = {};
+    for (const [key, answer] of Object.entries(value.followUps).slice(0, 20)) {
+      const cleaned = cleanString(answer, 1000);
+      if (cleaned) followUps[cleanString(key, 200)] = cleaned;
+    }
+    if (Object.keys(followUps).length > 0) result.followUps = followUps;
+  }
+
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/**
+ * 入力経験をAdaptionへ送ってよい形へ落とす。
+ * photo.dataUrl / photo.name はここで必ず除外する。
+ */
+export function sanitizeExperiences(value: unknown): SanitizedExperience[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const experiences: SanitizedExperience[] = [];
+
+  for (const item of value.slice(0, MAX_EXPERIENCES)) {
+    if (!isRecord(item)) continue;
+    const id = cleanString(item.id, 160);
+    if (!id || seen.has(id)) continue;
+
+    const photo = isRecord(item.photo) ? item.photo : undefined;
+    const photoDescription = [
+      cleanString(photo?.description, 1000),
+      cleanString(photo?.aiDescription, 1000),
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const categories = cleanStringArray(item.categories, 12, 80);
+    const legacyCategory = cleanString(item.category, 80);
+    if (legacyCategory && !categories.includes(legacyCategory)) {
+      categories.push(legacyCategory);
+    }
+
+    seen.add(id);
+    experiences.push({
+      id,
+      title: cleanString(item.title, 300),
+      body: cleanString(item.body, 6000),
+      date: cleanString(item.date, 40) || undefined,
+      categories,
+      photoDescription: photoDescription || undefined,
+      answers: cleanAnswers(item.answers),
+      ratings: cleanNumberRecord(item.ratings, [
+        'fun',
+        'difficulty',
+        'retry',
+        'initiative',
+      ]),
+      createdAt: cleanString(item.createdAt, 40) || undefined,
+    });
+  }
+
+  return experiences;
+}
+
+function pickArray(value: unknown, maxItems: number): unknown[] {
+  return Array.isArray(value) ? value.slice(0, maxItems) : [];
+}
+
+/**
+ * ローカル計算シグナルから、説明に必要な要約だけを送る。
+ * Embeddingベクトル自体は含まれず、意味の近さ・話題・感情推定・
+ * 時系列・新しさの要約だけを渡す。
+ */
+export function summarizeSignals(value: unknown): JsonRecord | undefined {
+  if (!isRecord(value)) return undefined;
+  const embedding = isRecord(value.embedding) ? value.embedding : undefined;
+
+  return {
+    method: cleanString(value.method, 80) || undefined,
+    emotions: pickArray(value.emotions, 100),
+    topics: pickArray(value.topics, 30),
+    timeTopics: pickArray(value.timeTopics, 30),
+    novelty: pickArray(value.novelty, 30),
+    monthly: pickArray(value.monthly, 24),
+    embedding: embedding
+      ? {
+          model: cleanString(embedding.model, 160) || undefined,
+          source: cleanString(embedding.source, 40) || undefined,
+          closePairs: pickArray(embedding.closePairs, 20),
+          distantPairs: pickArray(embedding.distantPairs, 20),
+          contrastPairs: pickArray(embedding.contrastPairs, 20),
+          fallbackReason:
+            cleanString(embedding.fallbackReason, 300) || undefined,
+        }
+      : undefined,
+    limitations: cleanStringArray(value.limitations, 10, 300),
+  };
+}
+
+export function buildAdaptionRequest(
+  experiences: SanitizedExperience[],
+  signals: JsonRecord | undefined,
+  model: string,
+): JsonRecord {
+  const instructions = [
+    'あなたは、ユーザーの経験記録から「自分でも気づいていない可能性」を根拠付きの仮説として発見する分析者です。',
+    '性格・能力・健康状態を断定しないでください。入力にない事実を作らないでください。',
+    '感情・意味の近さ・話題・時系列・新しさのシグナルは候補を選ぶ材料であり、発見が正しい証拠ではありません。',
+    '各発見には、入力に実在するexperienceIdだけをevidenceExperienceIdsとして付けてください。反対側の根拠があればcounterEvidenceExperienceIdsへ入れ、なければ空配列にしてください。',
+    '根拠が弱い場合はconfidenceを「低」にし、uncertaintyに何がまだ分からないかを書いてください。',
+    'アイデアは小さく始められるものにし、根拠経験と最初の一歩を示してください。実行を強制する表現は避けてください。',
+    '出力はJSONオブジェクトだけにしてください。Markdownや説明文を付けないでください。',
+    'JSON形式: {"discoveries":[{"title":string,"description":string,"reason":string,"evidenceExperienceIds":string[],"counterEvidenceExperienceIds":string[],"confidence":"高"|"中"|"低","kind":"interest"|"behavior"|"motivation"|"growth"|"hidden"|"contradiction","uncertainty":string}],"ideas":[{"title":string,"summary":string,"reason":string,"firstStep":string,"direction":"practical"|"exploratory"|"unexpected","difficulty":"易しい"|"普通"|"難しい","evidenceExperienceIds":string[],"featureLabels":string[],"relatedDiscoveryIndexes":number[]}]}',
+    'discoveriesは最大6件、ideasは最大6件。relatedDiscoveryIndexesはdiscoveries配列の0始まりindexです。',
+  ].join('\n');
+
+  const input = JSON.stringify({
+    experiences,
+    signals: signals ?? null,
+    note: 'photoDescriptionは写真の説明文のみで、写真データ自体は含まれていません。',
+  });
+
+  return { model, instructions, input };
+}
+
+function extractOutputText(payload: unknown): string {
+  if (!isRecord(payload)) return '';
+  if (typeof payload.output_text === 'string') return payload.output_text;
+
+  const texts: string[] = [];
+  const collect = (value: unknown): void => {
+    if (typeof value === 'string') return;
+    if (Array.isArray(value)) {
+      value.forEach(collect);
+      return;
+    }
+    if (!isRecord(value)) return;
+    if (typeof value.text === 'string') texts.push(value.text);
+    if (typeof value.output_text === 'string') texts.push(value.output_text);
+    collect(value.content);
+    collect(value.output);
+    collect(value.message);
+  };
+  collect(payload.output);
+
+  if (texts.length === 0 && Array.isArray(payload.choices)) {
+    for (const choice of payload.choices) {
+      if (isRecord(choice) && isRecord(choice.message)) {
+        const content = choice.message.content;
+        if (typeof content === 'string') texts.push(content);
+      }
+    }
+  }
+
+  return texts.join('\n').trim();
+}
+
+function parseModelJson(text: string): JsonRecord {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start < 0 || end <= start) {
+    throw new Error('Adaption応答からJSONを取り出せませんでした');
+  }
+  const parsed: unknown = JSON.parse(candidate.slice(start, end + 1));
+  if (!isRecord(parsed)) {
+    throw new Error('Adaption応答のJSONがオブジェクトではありません');
+  }
+  return parsed;
+}
+
+function validEvidenceIds(value: unknown, validIds: Set<string>): string[] {
+  return cleanStringArray(value, 20, 160).filter((id) => validIds.has(id));
+}
+
+/**
+ * モデル出力を既存AnalysisResult形式へ厳密に正規化する。
+ * 根拠IDが入力に存在しない発見は落とし、有効な発見・アイデアが
+ * どちらか欠けたら例外にしてクライアント側のモックへ戻す。
+ */
+export function normalizeAdaptionResult(
+  payload: unknown,
+  experiences: SanitizedExperience[],
+  analyzedAt = new Date().toISOString(),
+): JsonRecord {
+  const parsed = parseModelJson(extractOutputText(payload));
+  const validIds = new Set(experiences.map((experience) => experience.id));
+
+  const discoveries: JsonRecord[] = [];
+  if (Array.isArray(parsed.discoveries)) {
+    for (const item of parsed.discoveries.slice(0, 6)) {
+      if (!isRecord(item)) continue;
+      const title = cleanString(item.title, 160);
+      const description = cleanString(item.description, 1200);
+      const evidenceExperienceIds = validEvidenceIds(
+        item.evidenceExperienceIds,
+        validIds,
+      );
+      if (!title || !description || evidenceExperienceIds.length === 0) {
+        continue;
+      }
+      const counterEvidenceExperienceIds = validEvidenceIds(
+        item.counterEvidenceExperienceIds,
+        validIds,
+      ).filter((id) => !evidenceExperienceIds.includes(id));
+      const kind = cleanString(item.kind, 40);
+      const confidence = cleanString(item.confidence, 10);
+
+      discoveries.push({
+        id: `discovery-api-${discoveries.length + 1}`,
+        title,
+        description,
+        reason: cleanString(item.reason, 1000) || undefined,
+        evidenceExperienceIds,
+        counterEvidenceExperienceIds,
+        confidence: CONFIDENCES.has(confidence) ? confidence : '低',
+        discoveredAt: analyzedAt,
+        kind: DISCOVERY_KINDS.has(kind) ? kind : 'hidden',
+        uncertainty:
+          cleanString(item.uncertainty, 600) ||
+          '記録の数が限られるため、別の経験では当てはまらない可能性があります。',
+      });
+    }
+  }
+
+  const ideas: JsonRecord[] = [];
+  if (Array.isArray(parsed.ideas)) {
+    for (const item of parsed.ideas.slice(0, 6)) {
+      if (!isRecord(item)) continue;
+      const title = cleanString(item.title, 160);
+      const summary = cleanString(item.summary, 1000);
+      const reason = cleanString(item.reason, 1000);
+      const firstStep = cleanString(item.firstStep, 600);
+      if (!title || !summary || !reason || !firstStep) continue;
+
+      const direction = cleanString(item.direction, 40);
+      const difficulty = cleanString(item.difficulty, 20);
+      const relatedDiscoveryIds = Array.isArray(item.relatedDiscoveryIndexes)
+        ? item.relatedDiscoveryIndexes
+            .filter(
+              (index): index is number =>
+                typeof index === 'number' &&
+                Number.isInteger(index) &&
+                index >= 0 &&
+                index < discoveries.length,
+            )
+            .map((index) => `discovery-api-${index + 1}`)
+        : [];
+
+      ideas.push({
+        id: `idea-api-${ideas.length + 1}`,
+        title,
+        summary,
+        reason,
+        firstStep,
+        direction: IDEA_DIRECTIONS.has(direction) ? direction : 'practical',
+        difficulty: IDEA_DIFFICULTIES.has(difficulty) ? difficulty : '普通',
+        evidenceExperienceIds: validEvidenceIds(
+          item.evidenceExperienceIds,
+          validIds,
+        ),
+        featureLabels: cleanStringArray(item.featureLabels, 8, 80),
+        relatedDiscoveryIds: [...new Set(relatedDiscoveryIds)],
+      });
+    }
+  }
+
+  if (discoveries.length === 0 || ideas.length === 0) {
+    throw new Error('Adaption応答に有効な発見またはアイデアがありません');
+  }
+
+  return {
+    discoveries,
+    ideas,
+    analyzedAt,
+    source: 'api',
+    inputExperienceIds: experiences.map((experience) => experience.id),
+  };
+}
+
+function parseRequestBody(body: unknown): JsonRecord {
+  if (isRecord(body)) return body;
+  if (typeof body === 'string' && body.trim()) {
+    const parsed: unknown = JSON.parse(body);
+    if (isRecord(parsed)) return parsed;
+  }
+  throw new Error('リクエスト本文がJSONオブジェクトではありません');
+}
+
+export default async function handler(
+  req: ApiRequest,
+  res: ApiResponse,
+): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
+    return;
+  }
+
+  const apiKey = process.env.ADAPTION_API_KEY?.trim();
+  if (!apiKey) {
+    // キー未設定は正常なデモ状態。クライアントがモックへ戻る。
+    res.status(503).json({ error: 'ADAPTION_NOT_CONFIGURED' });
+    return;
+  }
+
+  let experiences: SanitizedExperience[];
+  let signals: JsonRecord | undefined;
+  try {
+    const body = parseRequestBody(req.body);
+    experiences = sanitizeExperiences(body.experiences);
+    signals = summarizeSignals(body.signals);
+  } catch {
+    res.status(400).json({ error: 'INVALID_REQUEST' });
+    return;
+  }
+
+  if (experiences.length === 0) {
+    res.status(400).json({ error: 'NO_EXPERIENCES' });
+    return;
+  }
+
+  const model = process.env.ADAPTION_MODEL?.trim() || DEFAULT_MODEL;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+  try {
+    const upstream = await fetch(ADAPTION_RESPONSES_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(buildAdaptionRequest(experiences, signals, model)),
+      signal: controller.signal,
+    });
+
+    if (!upstream.ok) {
+      res.status(502).json({
+        error: 'ADAPTION_UPSTREAM_ERROR',
+        upstreamStatus: upstream.status,
+      });
+      return;
+    }
+
+    const payload: unknown = await upstream.json();
+    res.status(200).json(normalizeAdaptionResult(payload, experiences));
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === 'AbortError';
+    res.status(timedOut ? 504 : 502).json({
+      error: timedOut ? 'ADAPTION_TIMEOUT' : 'ADAPTION_INVALID_RESPONSE',
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
