@@ -275,7 +275,7 @@ export default function App() {
               analysis={data.analysis}
               feedback={data.discoveryFeedback}
               staleExperienceCount={data.staleExperienceCount}
-              onRun={data.runAnalysis}
+              onRun={() => void data.runAnalysis()}
               onCancel={data.cancelAnalysis}
               onFeedback={data.setFeedback}
               onGoIdeas={() => go('ideas')}
