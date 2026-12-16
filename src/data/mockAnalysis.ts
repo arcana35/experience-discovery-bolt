@@ -5,6 +5,7 @@ import type {
   Discovery,
   Experience,
   Idea,
+  DiscoveryFeedbackSummary,
   IdeaPreferenceProfile,
 } from '@/types/analysis';
 import { applyPreferencesToIdeas } from '@/lib/ideaPreferences';
@@ -40,6 +41,7 @@ export function buildMockAnalysis(
   experiences: Experience[],
   preparedSignals?: AnalysisSignals,
   preferenceProfile?: IdeaPreferenceProfile,
+  discoveryFeedback?: DiscoveryFeedbackSummary,
 ): AnalysisResult {
   const analyzedAt = new Date().toISOString();
   const signals = preparedSignals ?? buildAnalysisSignals(experiences);
@@ -225,8 +227,19 @@ export function buildMockAnalysis(
     },
   ];
 
+  // 前回「当てはまる」とされた仮説を前へ、「当てはまらない」を後ろへ回す。
+  const feedbackRank = (discovery: Discovery) => {
+    if (!discoveryFeedback) return 1;
+    if (discoveryFeedback.fits.includes(discovery.title)) return 0;
+    if (discoveryFeedback.doesNotFit.includes(discovery.title)) return 2;
+    return 1;
+  };
+  const orderedDiscoveries = [...discoveries].sort(
+    (a, b) => feedbackRank(a) - feedbackRank(b),
+  );
+
   return {
-    discoveries: attachSignalsToDiscoveries(discoveries, experiences, signals),
+    discoveries: attachSignalsToDiscoveries(orderedDiscoveries, experiences, signals),
     ideas: preferenceProfile
       ? applyPreferencesToIdeas(ideas, preferenceProfile)
       : ideas,

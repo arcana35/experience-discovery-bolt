@@ -431,6 +431,9 @@ export default function ConnectionMap(props: Props) {
         <p className="text-xs text-slate-500">
           {view === 'space' ? '近い点ほど、意味が近い経験です。' : '経験・発見・アイデアの関係図です。'}
         </p>
+        {view === 'map' && props.experiences.length > 10 && (
+          <span className="text-[11px] text-amber-200/80">経験は先頭10件だけ表示中（全{props.experiences.length}件）</span>
+        )}
         {view === 'map' && (
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sky-400" /> 経験</span>
@@ -462,9 +465,11 @@ export default function ConnectionMap(props: Props) {
             <div className="flex min-h-[520px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-[#0a1428] p-10 text-center">
               <ScatterChart className="mb-3 text-sky-300/50" size={28} />
               <p className="max-w-xl text-sm leading-relaxed text-slate-400">
-                {embedding?.source === 'fallback'
-                  ? 'Embeddingを使えなかったため表示できません。分析を再実行してください。'
-                  : '分析を実行すると、ここに経験の配置が現れます。'}
+                {props.experiences.length === 0
+                  ? 'まだ経験がありません。経験を記録して分析すると、ここに配置が現れます。'
+                  : embedding?.source === 'fallback'
+                    ? 'Embeddingを使えなかったため表示できません。分析を再実行してください。'
+                    : `経験が${props.experiences.length}件あります。分析を実行すると、ここに配置が現れます。`}
               </p>
               <button onClick={props.onGoAnalysis} className="mt-4 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400">
                 発見で分析する
@@ -472,7 +477,7 @@ export default function ConnectionMap(props: Props) {
             </div>
           ) : (
             <>
-              <div className="relative h-[calc(100vh-210px)] min-h-[520px] overflow-hidden rounded-2xl border border-white/5 bg-[#0a1428]">
+              <div className="relative h-[calc(100dvh-230px)] min-h-[420px] overflow-hidden rounded-2xl border border-white/5 bg-[#0a1428] sm:min-h-[520px]">
                 <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid meet" className="block h-full w-full" role="img" aria-label="経験ベクトルの散布図">
                   <g transform={`translate(80 50) scale(${zoom}) translate(-80 -50)`}>
                   {[32, 64, 96, 128].map((value) => (
@@ -510,8 +515,19 @@ export default function ConnectionMap(props: Props) {
                           cy={layout.cy}
                           r={3.4 * scale}
                           fill="transparent"
-                          className="cursor-pointer"
+                          className="cursor-pointer focus:outline-none"
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${experienceTitle(experience)}を選ぶ`}
                           onClick={() => setSelectedPointId(point.experienceId)}
+                          onFocus={() => setHoveredPointId(point.experienceId)}
+                          onBlur={() => setHoveredPointId(null)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              setSelectedPointId(point.experienceId);
+                            }
+                          }}
                         >
                           <title>{experienceTitle(experience)}</title>
                         </circle>
@@ -545,9 +561,15 @@ export default function ConnectionMap(props: Props) {
                   })}
                   </g>
                 </svg>
-                <p className="absolute bottom-3 left-4 text-[11px] text-slate-500">
+                <p className="absolute bottom-3 left-4 max-w-[calc(100%-2rem)] text-[11px] text-slate-500">
                   色＝話題のまとまり。軸に固定した意味はなく、距離は目安です。重なる名前は点に触れると出ます。
                 </p>
+                {selectedPointExperience && (
+                  <p className="absolute left-4 top-3 max-w-[min(420px,calc(100%-2rem))] truncate rounded-full border border-white/10 bg-[#0d1730]/95 px-3 py-1.5 text-xs text-slate-100" aria-live="polite">
+                    選択中：{experienceTitle(selectedPointExperience)}
+                    <span className="ml-2 text-slate-400">詳細は下へ</span>
+                  </p>
+                )}
               </div>
 
               <div className="mt-4 grid gap-4 lg:grid-cols-3">
@@ -620,11 +642,15 @@ export default function ConnectionMap(props: Props) {
         </section>
       ) : (
         <section aria-label="つながりマップ">
-          <div className="relative h-[calc(100vh-190px)] min-h-[560px] overflow-hidden rounded-2xl border border-white/5 bg-[#0a1428]">
+          <div className="relative h-[calc(100dvh-210px)] min-h-[440px] overflow-hidden rounded-2xl border border-white/5 bg-[#0a1428] sm:min-h-[560px]">
             {nodes.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center p-8 text-center">
                 <Network className="mb-3 text-slate-500" size={30} />
-                <p className="text-sm leading-relaxed text-slate-400">経験を記録して分析すると、ここにつながりが現れます。</p>
+                <p className="text-sm leading-relaxed text-slate-400">
+                  {props.experiences.length === 0
+                    ? '経験を記録して分析すると、ここにつながりが現れます。'
+                    : `経験が${props.experiences.length}件あります。分析すると発見・アイデアとのつながりが増えます。`}
+                </p>
                 <button onClick={props.onGoAnalysis} className="mt-4 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">発見へ進む</button>
               </div>
             ) : (

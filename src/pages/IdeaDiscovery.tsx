@@ -30,7 +30,7 @@ interface Props {
   onSetIdeaFeedback: (
     idea: Idea,
     ideaId: string,
-    verdict: IdeaFeedbackVerdict,
+    verdict: IdeaFeedbackVerdict | null,
     reasons: IdeaFeedbackReason[],
   ) => void;
   onRegenerate: () => void;
@@ -74,7 +74,11 @@ export default function IdeaDiscovery(props: Props) {
       <div>
         <PageHeader icon={<Lightbulb size={20} />} title="アイデア" subtitle="発見をもとに、新しい挑戦のアイデアを提案します。" />
         <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
-          <p className="text-sm text-slate-400">まず発見の分析を実行してください。</p>
+          <p className="text-sm text-slate-400">
+            {props.experiences.length === 0
+              ? 'まず経験を記録し、発見の分析を実行してください。'
+              : `経験が${props.experiences.length}件あります。発見の分析を実行するとアイデアが出ます。`}
+          </p>
           <button onClick={props.onGoAnalysis} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">発見へ <ArrowRight size={16} /></button>
         </div>
       </div>
@@ -122,7 +126,7 @@ export default function IdeaDiscovery(props: Props) {
                     props.onSetIdeaFeedback(
                       idea,
                       ideaId,
-                      verdict.id,
+                      selected ? null : verdict.id,
                       props.ideaFeedback[ideaId]?.reasons ?? [],
                     )
                   }
@@ -139,7 +143,10 @@ export default function IdeaDiscovery(props: Props) {
           </div>
           {props.ideaFeedback[ideaId] && (
             <div className="mt-3">
-              <p className="text-[11px] text-slate-500">理由（複数選べます）</p>
+              <p className="text-[11px] text-emerald-300/90" aria-live="polite">
+                好みに記録しました。再生成すると反映されます（同じ反応をもう一度押すと取り消せます）。
+              </p>
+              <p className="mt-2 text-[11px] text-slate-500">理由（複数選べます）</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {REASONS.map(([reason, label]) => {
                   const current = props.ideaFeedback[ideaId];
@@ -290,7 +297,7 @@ export default function IdeaDiscovery(props: Props) {
           className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-pink-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw size={14} className={props.regenerating ? 'animate-spin' : ''} />
-          {props.regenerating ? '再生成中…' : '好みを反映して再生成'}
+          {props.regenerating ? '再生成中…' : props.preferenceProfile.feedbackCount > 0 ? '好みを反映して再生成' : 'アイデアを再生成'}
         </button>
       </section>
       <div className="grid gap-5 lg:grid-cols-2">

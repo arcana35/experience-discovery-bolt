@@ -325,7 +325,7 @@ export default function App() {
         </footer>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#081225]/95 px-1 py-1.5 backdrop-blur-lg lg:hidden" aria-label="スマートフォン用ナビ">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#081225]/95 px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-lg lg:hidden" aria-label="スマートフォン用ナビ">
         {NAV.map((item) => (
           <button
             key={item.id}

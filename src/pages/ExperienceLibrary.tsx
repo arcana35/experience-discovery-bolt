@@ -84,8 +84,13 @@ export default function ExperienceLibrary(props: Props) {
             value={keyword}
             onChange={(event) => setKeyword(event.target.value)}
             placeholder="キーワードで検索"
-            className="w-full rounded-xl border border-white/10 bg-white/5 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none"
+            className="w-full rounded-xl border border-white/10 bg-white/5 py-2.5 pl-10 pr-9 text-sm text-white placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none"
           />
+          {keyword && (
+            <button type="button" onClick={() => setKeyword('')} aria-label="検索をクリア" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white">
+              <X size={15} />
+            </button>
+          )}
         </label>
         <select value={category} onChange={(event) => setCategory(event.target.value)} className={selectClass} aria-label="カテゴリで絞り込む">
           <option value="">すべてのカテゴリ</option>
@@ -121,9 +126,13 @@ export default function ExperienceLibrary(props: Props) {
               ? 'まだ経験が登録されていません。'
               : '条件に合う経験がありません。検索や絞り込みを変えてみてください。'}
           </p>
-          {props.experiences.length === 0 && (
+          {props.experiences.length === 0 ? (
             <button onClick={props.onGoInput} className="mt-4 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400">
               経験を記録する
+            </button>
+          ) : (
+            <button onClick={() => { setKeyword(''); setCategory(''); setAnalysisFilter('all'); }} className="mt-4 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
+              絞り込みを解除して全部見る
             </button>
           )}
         </div>
@@ -161,12 +170,12 @@ export default function ExperienceLibrary(props: Props) {
                   </div>
                 </button>
                 <div className="flex gap-2 border-t border-white/5 px-5 py-3">
-                  <button onClick={() => props.onEdit(experience)} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/5 hover:text-sky-200"><Pencil size={14} /> 編集</button>
+                  <button onClick={() => props.onEdit(experience)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs text-slate-300 hover:bg-white/5 hover:text-sky-200"><Pencil size={14} /> 編集</button>
                   <button
                     onClick={() => {
-                      if (window.confirm('この経験を削除しますか？')) props.onDelete(experience.id);
+                      if (window.confirm(`「${experienceTitle(experience)}」を削除しますか？戻せません。`)) props.onDelete(experience.id);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 hover:bg-rose-400/10 hover:text-rose-200"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs text-slate-300 hover:bg-rose-400/10 hover:text-rose-200"
                   >
                     <Trash2 size={14} /> 削除
                   </button>
@@ -264,7 +273,7 @@ export default function ExperienceLibrary(props: Props) {
                 <button onClick={() => { setSelectedId(null); props.onEdit(selected); }} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400"><Pencil size={15} /> 編集する</button>
                 <button
                   onClick={() => {
-                    if (window.confirm('この経験を削除しますか？')) {
+                    if (window.confirm(`「${experienceTitle(selected)}」を削除しますか？戻せません。`)) {
                       props.onDelete(selected.id);
                       setSelectedId(null);
                     }

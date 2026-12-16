@@ -21,14 +21,17 @@ export default function Settings(props: Props) {
         subtitle="保存・送信・分析接続の詳細です。"
       />
       {message && (
-        <p className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-100">{message}</p>
+        <p className="mb-5 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-100" aria-live="polite">{message}</p>
       )}
+      <p className="mb-5 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">
+        今の状態：経験{props.experienceCount}件 ・ 分析は{isAdaptionAnalysisConfigured ? 'Adaption接続設定済み' : 'デモ分析'} ・ 保存先はこのブラウザ内
+      </p>
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="p-6">
           <h2 className="flex items-center gap-2 text-base font-medium text-white"><Sparkles size={17} className="text-violet-300" /> サンプルで試す</h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">デモ用の経験を6件入れます。すでに入っているサンプルは重複しません。</p>
           <button
-            onClick={() => props.onLoadSamples() && setMessage('サンプル経験を入れました。')}
+            onClick={() => props.onLoadSamples() && setMessage('サンプル経験を入れました。すでに入っていた分は重複していません。')}
             className="mt-5 rounded-xl bg-violet-400/15 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/30 transition hover:bg-violet-400/25"
           >
             サンプル経験を入れる
@@ -73,7 +76,6 @@ export default function Settings(props: Props) {
             <li>{isAdaptionAnalysisConfigured ? 'Adaption接続設定済みです。キー未設定・接続失敗・応答不正時はデモ分析へ自動的に戻ります。' : '発見とアイデアはデモ分析です。Adaption接続設定は無効です。'}</li>
             <li>写真分析とAI追加質問もデモ表示で、外部AIは使っていません。</li>
             <li>改善比較の評価はデモデータです。</li>
-            <li>APIキーはサーバー側環境変数だけで扱い、画面やGitHubへ入れません。</li>
           </ul>
         </Card>
       </div>
