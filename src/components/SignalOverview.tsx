@@ -33,20 +33,26 @@ export default function SignalOverview({
   compact = false,
 }: SignalOverviewProps) {
   const byId = new Map(experiences.map((experience) => [experience.id, experience]));
-  const risingTopics = signals.timeTopics
+  const timeTopics = Array.isArray(signals.timeTopics) ? signals.timeTopics : [];
+  const novelty = (Array.isArray(signals.novelty) ? signals.novelty : [])
+    .filter((signal) => byId.has(signal.experienceId) && Number.isFinite(signal.noveltyScore));
+  const topics = Array.isArray(signals.topics) ? signals.topics : [];
+  const risingTopics = timeTopics
     .filter((signal) => ['increasing', 'new'].includes(signal.trend))
     .slice(0, 3);
   const shownTopics =
-    risingTopics.length > 0 ? risingTopics : signals.timeTopics.slice(0, 3);
-  const emotionBuckets = signals.monthly.slice(-6);
+    risingTopics.length > 0 ? risingTopics : timeTopics.slice(0, 3);
+  const emotionBuckets = (Array.isArray(signals.monthly) ? signals.monthly : [])
+    .filter((bucket) => Number.isFinite(bucket.count))
+    .slice(-6);
   const maxBucketCount = Math.max(1, ...emotionBuckets.map((bucket) => bucket.count));
 
   if (experiences.length === 0) return null;
 
   const summaryParts = [
     shownTopics[0] ? `最近の話題：${shownTopics[0].label}` : null,
-    signals.novelty.length > 0 ? `いつもと違う経験 ${signals.novelty.length}件` : null,
-    signals.topics.length > 0 ? `話題のまとまり ${signals.topics.length}件` : null,
+    novelty.length > 0 ? `いつもと違う経験 ${novelty.length}件` : null,
+    topics.length > 0 ? `話題のまとまり ${topics.length}件` : null,
   ].filter(Boolean);
 
   return (
@@ -99,9 +105,9 @@ export default function SignalOverview({
             <Sparkles size={16} className="text-violet-300" />
             いつもと違う経験
           </h3>
-          {signals.novelty.length > 0 ? (
+          {novelty.length > 0 ? (
             <ul className="mt-4 space-y-3">
-              {signals.novelty.slice(0, compact ? 2 : 3).map((signal) => {
+              {novelty.slice(0, compact ? 2 : 3).map((signal) => {
                 const experience = byId.get(signal.experienceId);
                 if (!experience) return null;
                 return (
@@ -169,16 +175,16 @@ export default function SignalOverview({
               <Tags size={16} className="text-amber-300" />
               話題のまとまり
             </h3>
-            {signals.topics.length > 0 ? (
+            {topics.length > 0 ? (
               <ul className="mt-4 space-y-3">
-                {signals.topics.slice(0, 4).map((topic) => (
+                {topics.slice(0, 4).map((topic) => (
                   <li key={topic.id} className="rounded-2xl bg-white/[0.03] px-3 py-2.5">
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-sm text-slate-100">{topic.label}</span>
-                      <span className="text-[11px] text-slate-500">{topic.experienceIds.length}件</span>
+                      <span className="text-[11px] text-slate-500">{Array.isArray(topic.experienceIds) ? topic.experienceIds.filter((id) => byId.has(id)).length : 0}件</span>
                     </div>
                     <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">
-                      {topic.keywords.slice(0, 5).join('・') || 'カテゴリ中心'}
+                      {(Array.isArray(topic.keywords) ? topic.keywords.slice(0, 5).join('・') : '') || 'カテゴリ中心'}
                       {typeof topic.averageSimilarity === 'number'
                         ? `・平均の意味の近さ ${topic.averageSimilarity.toFixed(2)}`
                         : ''}

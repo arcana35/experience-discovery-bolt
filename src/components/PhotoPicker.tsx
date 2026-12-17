@@ -103,6 +103,8 @@ export default function PhotoPicker({
       ) : (
         <button
           type="button"
+          disabled={loading}
+          aria-busy={loading}
           onClick={() => inputRef.current?.click()}
           onDragOver={(event) => {
             event.preventDefault();
@@ -119,7 +121,7 @@ export default function PhotoPicker({
           } ${
             dragging
               ? 'border-cyan-300 bg-cyan-400/10'
-              : 'border-white/15 bg-white/[0.02] hover:border-sky-300/50 hover:bg-sky-400/5'
+              : 'border-white/15 bg-white/[0.02] hover:border-sky-300/50 hover:bg-sky-400/5 disabled:cursor-wait disabled:opacity-60'
           }`}
         >
           <ImagePlus className="mb-2 text-sky-300" size={26} />

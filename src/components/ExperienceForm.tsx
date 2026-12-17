@@ -106,7 +106,7 @@ export default function ExperienceForm({
       setError('自由記述か写真のどちらかを入れてください。');
       return;
     }
-    if (isShort && !showFollowUps && !followUpsSkipped) {
+    if (!initial && isShort && !showFollowUps && !followUpsSkipped) {
       setShowFollowUps(true);
       setError('');
       return;
@@ -374,7 +374,7 @@ export default function ExperienceForm({
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          onClick={save}
+          onClick={() => save()}
           className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400"
         >
           <Save size={16} />
@@ -387,7 +387,7 @@ export default function ExperienceForm({
         {onCancel && (
           <button
             type="button"
-            onClick={onCancel}
+            onClick={() => onCancel()}
             className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-3 text-sm text-slate-300 ring-1 ring-white/10 transition hover:bg-white/10"
           >
             <X size={16} /> キャンセル

@@ -19,14 +19,20 @@ export default function EvidenceLinks({
         {title}
       </p>
       <div className="flex flex-wrap gap-2">
-        {evidence.map((e) => (
+        {evidence.map((e) => onSelect ? (
           <button
             key={e.id}
-            onClick={() => onSelect?.(e.id)}
+            type="button"
+            onClick={() => onSelect(e.id)}
             className="inline-flex max-w-full items-center rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-200 ring-1 ring-sky-400/20 hover:bg-sky-400/20 hover:ring-sky-400/40 transition-colors text-left"
+            title="経験の詳細を開く"
           >
             <span className="truncate">{e.title}</span>
           </button>
+        ) : (
+          <span key={e.id} className="inline-flex max-w-full items-center rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-200 ring-1 ring-sky-400/20">
+            <span className="truncate">{e.title}</span>
+          </span>
         ))}
       </div>
     </div>
