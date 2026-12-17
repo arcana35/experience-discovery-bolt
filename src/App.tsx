@@ -7,7 +7,6 @@ import ExperienceLibrary from '@/pages/ExperienceLibrary';
 import Analysis from '@/pages/Analysis';
 import ConnectionMap from '@/pages/ConnectionMap';
 import IdeaDiscovery from '@/pages/IdeaDiscovery';
-import IdeaLink from '@/pages/IdeaLink';
 import AdaptationComparison from '@/pages/AdaptationComparison';
 import Settings from '@/pages/Settings';
 import OfflineBanner from '@/components/OfflineBanner';
@@ -30,7 +29,6 @@ import {
 import {
   BookOpen,
   Columns2,
-  History,
   Home,
   Lightbulb,
   Menu,
@@ -64,7 +62,6 @@ const NAV: NavItem[] = [
 
 // 関係図・比較・設定は開発／管理寄りとして主導線から外し、下部へ小さく置く。
 const SECONDARY_NAV: NavItem[] = [
-  { id: 'idea-link', label: '昔のアイデアとのリンク', mobileLabel: 'リンク', icon: History },
   { id: 'map', label: 'つながりマップ', mobileLabel: 'マップ', icon: Network },
   { id: 'comparison', label: '改善比較', mobileLabel: '比較', icon: Columns2 },
   { id: 'settings', label: '設定', mobileLabel: '設定', icon: SettingsIcon },
@@ -394,7 +391,6 @@ export default function App() {
               onGoLibrary={() => go('library')}
               onGoAnalysis={() => go('discoveries')}
               onGoIdeas={() => go('ideas')}
-              onGoIdeaLink={() => go('idea-link')}
             />
           )}
           {page === 'record' && (
@@ -457,18 +453,17 @@ export default function App() {
               result={analysisResult}
               ideaStates={data.ideaStates}
               ideaFeedback={data.ideaFeedback}
+              ideaExpansions={data.ideaExpansions}
               preferenceProfile={data.ideaPreferenceProfile}
               onSetIdeaState={data.setIdeaState}
               onSetIdeaFeedback={data.setIdeaFeedback}
+              onExpandIdea={data.expandIdea}
+              onRemoveExpansion={data.removeIdeaExpansion}
               onRegenerate={data.regenerateIdeas}
               regenerating={data.analysis.status === 'loading'}
               onGoAnalysis={() => go('discoveries')}
-              onGoIdeaLink={() => go('idea-link')}
               onSelectEvidence={openExperience}
             />
-          )}
-          {page === 'idea-link' && (
-            <IdeaLink onGoIdeas={() => go('ideas')} />
           )}
           {page === 'comparison' && (
             <AdaptationComparison comparison={data.comparison} />
