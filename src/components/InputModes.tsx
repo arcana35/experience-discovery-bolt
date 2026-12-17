@@ -8,7 +8,9 @@ import type { ExperienceInput } from '@/hooks/useAppData';
 import PhotoPicker from '@/components/PhotoPicker';
 import {
   buildChoiceQuestions,
+  buildYesNoPrompts,
   YES_NO_PROMPTS,
+  type QuestionContext,
 } from '@/lib/inputQuestions';
 import {
   clearInputDraft,
@@ -33,18 +35,19 @@ const inputClass =
 interface Props {
   mode: RecordMode;
   experiences: Experience[];
+  questionContext?: QuestionContext;
   onAdd: (input: ExperienceInput) => boolean;
   onSaved: (message: string) => void;
 }
 
-export default function InputModes({ mode, experiences, onAdd, onSaved }: Props) {
+export default function InputModes({ mode, experiences, questionContext, onAdd, onSaved }: Props) {
   // 方式を切り替えても書きかけが消えないよう、全方式を保持して表示だけ切り替える。
   return (
     <>
       <div hidden={mode !== 'free-text'}><FreeTextMode onAdd={onAdd} onSaved={onSaved} /></div>
       <div hidden={mode !== 'photo'}><PhotoMode onAdd={onAdd} onSaved={onSaved} /></div>
-      <div hidden={mode !== 'choice'}><ChoiceMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} /></div>
-      <div hidden={mode !== 'yes-no'}><YesNoMode experiences={experiences} onAdd={onAdd} onSaved={onSaved} /></div>
+      <div hidden={mode !== 'choice'}><ChoiceMode experiences={experiences} questionContext={questionContext} onAdd={onAdd} onSaved={onSaved} /></div>
+      <div hidden={mode !== 'yes-no'}><YesNoMode experiences={experiences} questionContext={questionContext} onAdd={onAdd} onSaved={onSaved} /></div>
     </>
   );
 }
@@ -246,8 +249,11 @@ function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
   );
 }
 
-function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
-  const baseQuestions = useMemo(() => buildChoiceQuestions(experiences), [experiences]);
+function ChoiceMode({ experiences, questionContext, onAdd, onSaved }: Omit<Props, 'mode'>) {
+  const baseQuestions = useMemo(
+    () => buildChoiceQuestions(experiences, new Date(), questionContext),
+    [experiences, questionContext],
+  );
   // 直近に出した質問を後ろへ回し、同じ質問が連続しないようにする。
   const [recentIds, setRecentIds] = useState<string[]>(() => loadChoiceRecentPromptIds());
   const questions = useMemo(() => {
@@ -418,11 +424,17 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
  * 回答済み質問を初期化する。
  * 保存済み状態がなければ、既存の経験（Yes保存分）と好み信号（No/分からない分）から移行する。
  */
-function initialYesNoAnswered(experiences: Experience[]): YesNoAnsweredState {
+function initialYesNoAnswered(
+  experiences: Experience[],
+  knownPromptIds: string[] = [],
+): YesNoAnsweredState {
   const stored = loadYesNoAnswered();
   if (stored) return stored;
   const answers: YesNoAnsweredState['answers'] = {};
-  const promptIds = new Set(YES_NO_PROMPTS.map((prompt) => prompt.id));
+  const promptIds = new Set([
+    ...YES_NO_PROMPTS.map((prompt) => prompt.id),
+    ...knownPromptIds,
+  ]);
   experiences.forEach((experience) => {
     const promptId = experience.answers?.promptId;
     if (
@@ -443,13 +455,22 @@ function initialYesNoAnswered(experiences: Experience[]): YesNoAnsweredState {
   return migrated;
 }
 
-function YesNoMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
+function YesNoMode({ experiences, questionContext, onAdd, onSaved }: Omit<Props, 'mode'>) {
   const [answered, setAnswered] = useState<YesNoAnsweredState>(() =>
     initialYesNoAnswered(experiences),
   );
-  const remaining = YES_NO_PROMPTS.filter((prompt) => !answered.answers[prompt.id]);
-  const prompt = remaining[0];
-  const answeredCount = YES_NO_PROMPTS.length - remaining.length;
+  const prompts = useMemo(
+    () =>
+      buildYesNoPrompts(experiences, {
+        ...questionContext,
+        yesNoAnswers: answered.answers,
+        yesNoSignals: loadYesNoSignals(),
+      }),
+    [experiences, questionContext, answered.answers],
+  );
+  const prompt = prompts[0];
+  const answeredCount = Object.keys(answered.answers).length;
+  const totalCount = answeredCount + prompts.length;
 
   const markAnswered = (promptId: string, value: YesNoAnswer) => {
     setAnswered((current) => {
@@ -520,7 +541,7 @@ function YesNoMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
       <div className="space-y-5">
         <div className="rounded-3xl border border-emerald-400/20 bg-emerald-400/5 p-6 text-center sm:p-8">
           <p className="text-xs text-emerald-200/70">
-            {answeredCount} / {YES_NO_PROMPTS.length} 問 回答済み
+            {answeredCount} 問 回答済み
           </p>
           <h3 className="mx-auto mt-3 max-w-xl text-xl font-medium leading-relaxed text-white">
             Yes/No質問はすべて回答済みです
@@ -547,8 +568,11 @@ function YesNoMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
       </p>
       <div className="rounded-3xl border border-emerald-400/20 bg-emerald-400/5 p-6 text-center sm:p-8">
         <p className="text-xs text-emerald-200/70">
-          質問 {answeredCount + 1} / {YES_NO_PROMPTS.length}
+          質問 {answeredCount + 1} / {totalCount}
         </p>
+        {prompt.reason && (
+          <p className="mx-auto mt-2 max-w-md text-xs text-slate-500">{prompt.reason}</p>
+        )}
         <h3 className="mx-auto mt-3 max-w-xl text-xl font-medium leading-relaxed text-white sm:text-2xl">
           {prompt.label}
         </h3>
