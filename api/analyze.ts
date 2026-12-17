@@ -7,6 +7,11 @@
  * - 写真dataUrlは受け取っても破棄し、説明文だけをAdaptionへ送る。
  */
 
+import {
+  cleanupAdaptionText,
+  parseAdaptionHeadingSections,
+} from '../src/lib/adaptionOutputCleanup';
+
 const ADAPTION_RESPONSES_ENDPOINT =
   'https://api.prod.adaptionlabs.ai/api/v1/responses';
 const DEFAULT_MODEL = 'qwen3.5-397b';
@@ -72,6 +77,28 @@ function cleanStringArray(
   const result: string[] = [];
   for (const item of value) {
     const cleaned = cleanString(item, maxLength);
+    if (cleaned && !result.includes(cleaned)) result.push(cleaned);
+    if (result.length >= maxItems) break;
+  }
+  return result;
+}
+
+/** モデルが返した表示用文字列だけを整える。IDや入力データには使わない。 */
+function cleanModelString(value: unknown, maxLength: number): string {
+  return cleanupAdaptionText(cleanString(value, maxLength * 2))
+    .trim()
+    .slice(0, maxLength);
+}
+
+function cleanModelStringArray(
+  value: unknown,
+  maxItems: number,
+  maxLength: number,
+): string[] {
+  if (!Array.isArray(value)) return [];
+  const result: string[] = [];
+  for (const item of value) {
+    const cleaned = cleanModelString(item, maxLength);
     if (cleaned && !result.includes(cleaned)) result.push(cleaned);
     if (result.length >= maxItems) break;
   }
@@ -500,6 +527,163 @@ function parseModelJson(text: string): JsonRecord {
   throw new Error('Adaption応答からJSONを取り出せませんでした');
 }
 
+function sectionBodies(
+  sections: ReturnType<typeof parseAdaptionHeadingSections>,
+  keys: string[],
+): string {
+  return sections
+    .filter((section) => keys.includes(section.key))
+    .map((section) => section.body.trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+function firstMeaningfulLine(text: string, maxLength = 80): string {
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine
+      .trim()
+      .replace(/^(?:[-・●○■□*]\s*|\d+\s*[.)．、]\s*)/, '')
+      .replace(/^(名前|タイトル|題名|アイデア名)[:：]\s*/, '')
+      .replace(/^[「『"']|[」』"']$/g, '')
+      .trim();
+    if (!line) continue;
+    const sentence = line.split('。')[0]?.trim() || line;
+    return sentence.slice(0, maxLength);
+  }
+  return '';
+}
+
+function evidenceIdsFromHeadingText(
+  text: string,
+  experiences: SanitizedExperience[],
+): string[] {
+  const found: Array<{ id: string; index: number }> = [];
+  const add = (id: string, index: number) => {
+    if (index >= 0 && !found.some((item) => item.id === id)) {
+      found.push({ id, index });
+    }
+  };
+
+  experiences.forEach((experience, index) => {
+    add(experience.id, text.indexOf(experience.id));
+    if (experience.title.length >= 3) {
+      add(experience.id, text.indexOf(experience.title));
+    }
+    const alias = new RegExp(`(?:^|[^A-Za-z0-9])E${index + 1}(?![0-9])`);
+    const aliasMatch = alias.exec(text);
+    if (aliasMatch) add(experience.id, aliasMatch.index);
+    const japaneseAlias = new RegExp(`(?:経験|記録)${index + 1}(?![0-9])`);
+    const japaneseMatch = japaneseAlias.exec(text);
+    if (japaneseMatch) add(experience.id, japaneseMatch.index);
+  });
+
+  return found.sort((a, b) => a.index - b.index).map((item) => item.id);
+}
+
+/**
+ * JSONではなく見出し文章で返った場合の救済。
+ * 根拠経験を特定でき、発見とアイデアの両方を拾えた場合だけ通常形式へ変換する。
+ * 拾えない場合は例外にして、既存のdemo fallbackへ戻す。
+ */
+function parseHeadingModelOutput(
+  text: string,
+  experiences: SanitizedExperience[],
+): JsonRecord {
+  const sections = parseAdaptionHeadingSections(text);
+  const recognized = sections.some((section) => section.key !== 'other');
+  if (!recognized) {
+    throw new Error('Adaption応答からJSONを取り出せませんでした');
+  }
+
+  const evidenceText = sections
+    .filter((section) => section.key !== 'unlinked')
+    .map((section) => section.body)
+    .join('\n');
+  const evidenceExperienceIds = evidenceIdsFromHeadingText(evidenceText, experiences);
+  const unlinkedText = sectionBodies(sections, ['unlinked']);
+  const counterEvidenceExperienceIds = evidenceIdsFromHeadingText(
+    unlinkedText,
+    experiences,
+  ).filter((id) => !evidenceExperienceIds.includes(id));
+
+  const discoveryText = sectionBodies(sections, [
+    'discovery',
+    'overview',
+    'tendency',
+    'links',
+    'newExperience',
+  ]);
+  const ideaText = sectionBodies(sections, ['idea']);
+  const uncertaintyText = sectionBodies(sections, ['uncertainty']);
+  const confidenceMatch =
+    uncertaintyText.match(/確信度\s*[:：]?\s*(高|中|低)/) ??
+    uncertaintyText.match(/^\s*(高|中|低)(?:[。\s]|$)/m);
+
+  const discoveryTitle =
+    firstMeaningfulLine(sectionBodies(sections, ['tendency', 'discovery'])) ||
+    firstMeaningfulLine(sectionBodies(sections, ['overview', 'newExperience']));
+  const ideaTitle = firstMeaningfulLine(ideaText);
+  const firstStepText = sectionBodies(sections, ['firstStep']);
+  const firstStepLine = ideaText
+    .split('\n')
+    .find((line) => /最初の一歩|次の一歩|まずは|まず/.test(line));
+
+  if (!discoveryTitle || !discoveryText || !ideaTitle || !ideaText || evidenceExperienceIds.length === 0) {
+    throw new Error('Adaption応答の見出し形式から有効な発見またはアイデアを取り出せませんでした');
+  }
+
+  return {
+    discoveries: [
+      {
+        title: discoveryTitle,
+        description: discoveryText,
+        reason: sectionBodies(sections, ['links', 'tendency', 'reason']) || discoveryText,
+        evidenceExperienceIds,
+        counterEvidenceExperienceIds,
+        confidence: confidenceMatch?.[1] ?? '低',
+        kind: 'hidden',
+        uncertainty:
+          uncertaintyText ||
+          '見出し形式の応答から整形したため、根拠の強さは慎重に確認してください。',
+      },
+    ],
+    ideas: [
+      {
+        title: ideaTitle,
+        summary: ideaText,
+        reason:
+          sectionBodies(sections, ['ideaRelation', 'newExperience', 'reason']) ||
+          discoveryText,
+        firstStep:
+          firstMeaningfulLine(firstStepText, 300) ||
+          firstMeaningfulLine(firstStepLine ?? '', 300) ||
+          'まずは小さく試し、反応を記録する。',
+        direction: 'exploratory',
+        difficulty: '普通',
+        evidenceExperienceIds,
+        featureLabels: [],
+        relatedDiscoveryIndexes: [0],
+      },
+    ],
+  };
+}
+
+function parseModelOutput(
+  text: string,
+  experiences: SanitizedExperience[],
+): JsonRecord {
+  try {
+    return parseModelJson(text);
+  } catch (jsonError) {
+    try {
+      return parseHeadingModelOutput(text, experiences);
+    } catch {
+      // 見出し形式でも拾えない応答は、元のJSON失敗として扱いdemoへ戻す。
+      throw jsonError;
+    }
+  }
+}
+
 function validEvidenceIds(value: unknown, validIds: Set<string>): string[] {
   return cleanStringArray(value, 20, 160).filter((id) => validIds.has(id));
 }
@@ -514,7 +698,7 @@ export function normalizeAdaptionResult(
   experiences: SanitizedExperience[],
   analyzedAt = new Date().toISOString(),
 ): JsonRecord {
-  const parsed = parseModelJson(extractOutputText(payload));
+  const parsed = parseModelOutput(extractOutputText(payload), experiences);
   const validIds = new Set(experiences.map((experience) => experience.id));
 
   const discoveries: JsonRecord[] = [];
@@ -522,8 +706,8 @@ export function normalizeAdaptionResult(
   if (Array.isArray(parsed.discoveries)) {
     for (const [originalIndex, item] of parsed.discoveries.slice(0, 6).entries()) {
       if (!isRecord(item)) continue;
-      const title = cleanString(item.title, 160);
-      const description = cleanString(item.description, 1200);
+      const title = cleanModelString(item.title, 160);
+      const description = cleanModelString(item.description, 1200);
       const evidenceExperienceIds = validEvidenceIds(
         item.evidenceExperienceIds,
         validIds,
@@ -535,8 +719,8 @@ export function normalizeAdaptionResult(
         item.counterEvidenceExperienceIds,
         validIds,
       ).filter((id) => !evidenceExperienceIds.includes(id));
-      const kind = cleanString(item.kind, 40);
-      const confidence = cleanString(item.confidence, 10);
+      const kind = cleanModelString(item.kind, 40);
+      const confidence = cleanModelString(item.confidence, 10);
 
       const id = stableId('discovery-api', [title, ...evidenceExperienceIds]);
       if (discoveries.some((discovery) => discovery.id === id)) continue;
@@ -545,14 +729,14 @@ export function normalizeAdaptionResult(
         id,
         title,
         description,
-        reason: cleanString(item.reason, 1000) || undefined,
+        reason: cleanModelString(item.reason, 1000) || undefined,
         evidenceExperienceIds,
         counterEvidenceExperienceIds,
         confidence: CONFIDENCES.has(confidence) ? confidence : '低',
         discoveredAt: analyzedAt,
         kind: DISCOVERY_KINDS.has(kind) ? kind : 'hidden',
         uncertainty:
-          cleanString(item.uncertainty, 600) ||
+          cleanModelString(item.uncertainty, 600) ||
           '記録の数が限られるため、別の経験では当てはまらない可能性があります。',
       });
     }
@@ -562,15 +746,15 @@ export function normalizeAdaptionResult(
   if (Array.isArray(parsed.ideas)) {
     for (const item of parsed.ideas.slice(0, 6)) {
       if (!isRecord(item)) continue;
-      const title = cleanString(item.title, 160);
-      const summary = cleanString(item.summary, 1000);
-      const reason = cleanString(item.reason, 1000);
-      const firstStep = cleanString(item.firstStep, 600);
+      const title = cleanModelString(item.title, 160);
+      const summary = cleanModelString(item.summary, 1000);
+      const reason = cleanModelString(item.reason, 1000);
+      const firstStep = cleanModelString(item.firstStep, 600);
       const evidenceExperienceIds = validEvidenceIds(item.evidenceExperienceIds, validIds);
       if (!title || !summary || !reason || !firstStep || evidenceExperienceIds.length === 0) continue;
 
-      const direction = cleanString(item.direction, 40);
-      const difficulty = cleanString(item.difficulty, 20);
+      const direction = cleanModelString(item.direction, 40);
+      const difficulty = cleanModelString(item.difficulty, 20);
       const relatedDiscoveryIds = Array.isArray(item.relatedDiscoveryIndexes)
         ? item.relatedDiscoveryIndexes
             .filter(
@@ -593,7 +777,7 @@ export function normalizeAdaptionResult(
         direction: IDEA_DIRECTIONS.has(direction) ? direction : 'practical',
         difficulty: IDEA_DIFFICULTIES.has(difficulty) ? difficulty : '普通',
         evidenceExperienceIds,
-        featureLabels: cleanStringArray(item.featureLabels, 8, 80),
+        featureLabels: cleanModelStringArray(item.featureLabels, 8, 80),
         relatedDiscoveryIds: [...new Set(relatedDiscoveryIds)],
       });
     }

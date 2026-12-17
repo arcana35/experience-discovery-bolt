@@ -9,6 +9,11 @@ import {
 } from '../api/analyze';
 import { buildMockAnalysis } from '@/data/mockAnalysis';
 import {
+  cleanupAdaptionText,
+  normalizeAdaptionHeading,
+  parseAdaptionHeadingSections,
+} from '@/lib/adaptionOutputCleanup';
+import {
   applyPreferencesToIdeas,
   buildIdeaPreferenceProfile,
   ideaPreferenceScore,
@@ -346,6 +351,8 @@ function testSummarizeSignals(): void {
 interface NormalizedDiscovery {
   id: string;
   title: string;
+  description: string;
+  reason?: string;
   evidenceExperienceIds: string[];
   counterEvidenceExperienceIds: string[];
   confidence: string;
@@ -356,6 +363,9 @@ interface NormalizedDiscovery {
 interface NormalizedIdea {
   id: string;
   title: string;
+  summary: string;
+  reason: string;
+  firstStep: string;
   direction: string;
   difficulty: string;
   evidenceExperienceIds: string[];
@@ -501,6 +511,107 @@ function testNormalizeAdaptionResult(): void {
       })}\n\`\`\``,
     };
     assert.equal(normalize(fenced).discoveries.length, 1);
+  });
+
+  check('adaptionOutputCleanup: 簡体字を日本語へ寄せ、日本語の字を壊さない', () => {
+    assert.equal(
+      cleanupAdaptionText('归属、怀疑、体验、经验、关系、发现、变化'),
+      '帰属、懐疑、体験、経験、関係、発見、変化',
+    );
+    assert.equal(
+      cleanupAdaptionText('帰属、懐疑、体験、経験、関係、発見、変化'),
+      '帰属、懐疑、体験、経験、関係、発見、変化',
+    );
+    assert.equal(cleanupAdaptionText('属・疑・体はそのまま'), '属・疑・体はそのまま');
+  });
+
+  check('adaptionOutputCleanup: 見出し誤記と番号ゆれを吸収する', () => {
+    assert.equal(normalizeAdaptionHeading('5. 変化度と不変化性'), 'uncertainty');
+    assert.equal(normalizeAdaptionHeading('【確信度と不確実性】'), 'uncertainty');
+    const sections = parseAdaptionHeadingSections([
+      '1. つながりの全体像',
+      '全体像の本文',
+      '5. 変化度と不変化性',
+      'まだ分からない点',
+      '知らない見出し',
+      '落とさない本文',
+    ].join('\n'));
+    assert.equal(sections.find((section) => section.key === 'overview')?.body, '全体像の本文');
+    assert.match(sections.find((section) => section.key === 'uncertainty')?.body ?? '', /まだ分からない点/);
+    assert.match(sections.map((section) => section.body).join('\n'), /落とさない本文/);
+  });
+
+  check('normalizeAdaptionResult: JSON内文字列を整形し、根拠IDは変えない', () => {
+    const experiences = sanitizeExperiences([
+      { id: 'exp-体验-1', title: '一人で作った' },
+      { id: 'exp-2', title: '友達と相談した' },
+    ]);
+    const result = normalize(
+      modelPayload(
+        [{
+          ...validDiscovery,
+          title: '体验と经验の关系',
+          description: '归属と怀疑を含む发现',
+          reason: '实际の变化',
+          evidenceExperienceIds: ['exp-体验-1'],
+          counterEvidenceExperienceIds: ['exp-2'],
+          uncertainty: '不确定性が高い',
+        }],
+        [{
+          ...validIdea,
+          title: '体验を広げる',
+          summary: '经验同士の关系を使う',
+          reason: '发现を试す',
+          firstStep: '小さく开始する',
+          evidenceExperienceIds: ['exp-体验-1'],
+          featureLabels: ['体验', '关系'],
+          difficulty: '难しい',
+        }],
+      ),
+      experiences,
+    );
+
+    assert.deepEqual(result.inputExperienceIds, ['exp-体验-1', 'exp-2']);
+    assert.equal(result.discoveries[0].title, '体験と経験の関係');
+    assert.equal(result.discoveries[0].description, '帰属と懐疑を含む発見');
+    assert.deepEqual(result.discoveries[0].evidenceExperienceIds, ['exp-体验-1']);
+    assert.equal(result.discoveries[0].uncertainty, '不確実性が高い');
+    assert.equal(result.ideas[0].title, '体験を広げる');
+    assert.equal(result.ideas[0].difficulty, '難しい');
+    assert.deepEqual(result.ideas[0].featureLabels, ['体験', '関係']);
+    assert.deepEqual(result.ideas[0].evidenceExperienceIds, ['exp-体验-1']);
+  });
+
+  check('normalizeAdaptionResult: 見出し文章形式も発見・アイデアとして拾う', () => {
+    const result = normalize({
+      output_text: [
+        '1. つながりの全体像',
+        'E1とE2は、体验を一人で深める時間と人へ広げる時間がつながっている。',
+        '2. リンク一覧',
+        'E1-E2: 作ることと相談することの关系。強さは中。',
+        '3. 結ばなかった記録と理由',
+        'E3は根拠として弱い。',
+        '4. 背景にある傾向（仮説）',
+        '一人で深めてから人と広げる傾向',
+        '5. 変化度と不変化性',
+        '確信度: 中。经验の数が少ないため不确定性が残る。',
+        '6. 発展した新しいアイデア',
+        '小さな共有会',
+        '最初の一歩: 15分だけ作ったものを見せる。',
+      ].join('\n'),
+    });
+
+    assert.equal(result.discoveries.length, 1);
+    assert.match(result.discoveries[0].title, /一人で深めてから人と広げる傾向/);
+    assert.match(result.discoveries[0].description, /体験を一人で深める/);
+    assert.deepEqual(result.discoveries[0].evidenceExperienceIds, ['exp-1', 'exp-2']);
+    assert.deepEqual(result.discoveries[0].counterEvidenceExperienceIds, ['exp-3']);
+    assert.equal(result.discoveries[0].confidence, '中');
+    assert.match(result.discoveries[0].uncertainty, /経験の数が少ないため不確実性/);
+    assert.equal(result.ideas.length, 1);
+    assert.equal(result.ideas[0].title, '小さな共有会');
+    assert.match(result.ideas[0].firstStep, /15分だけ/);
+    assert.deepEqual(result.ideas[0].relatedDiscoveryIds, [result.discoveries[0].id]);
   });
 
   check('normalizeAdaptionResult: 有効な発見・アイデアがなければ例外（モックへ戻す）', () => {
