@@ -20,30 +20,7 @@
         </div>
       </main>
     </div>
-    <script>
-      // Boltプレビュー等で白画面になった場合に、原因を画面へ残すための診断表示。
-      (function () {
-        function show(message) {
-          var root = document.getElementById('root');
-          if (!root || window.__EDA_BOOTED__) return;
-          root.innerHTML = '<main style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#081225;color:#e2e8f0;font-family:system-ui,sans-serif;padding:24px"><div style="max-width:720px"><p style="color:#7dd3fc;font-size:12px;letter-spacing:.22em">2026 — EXPERIENCE DISCOVERY AI</p><h1 style="font-size:20px">画面の起動で止まっています</h1><p style="line-height:1.7;color:#cbd5e1">下の内容をそのまま共有してください。</p><pre style="white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.06);padding:16px;border-radius:12px;color:#fecdd3"></pre></div></main>';
-          root.querySelector('pre').textContent = message;
-        }
-        window.addEventListener('error', function (event) {
-          var target = event.target || {};
-          if (target.tagName && target.tagName !== 'SCRIPT') return;
-          var resource = target.src || target.href || '';
-          show('error: ' + (event.message || 'resource load error') + '\n' + (event.filename || resource || '') + ':' + (event.lineno || '') + '\ntag: ' + (target.tagName || 'window'));
-        }, true);
-        window.addEventListener('unhandledrejection', function (event) {
-          var reason = event.reason;
-          show('unhandledrejection: ' + (reason && reason.message ? reason.message : String(reason)));
-        });
-        window.setTimeout(function () {
-          if (!window.__EDA_BOOTED__) show('timeout: main module did not finish booting within 8 seconds');
-        }, 8000);
-      })();
-    </script>
+    
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
