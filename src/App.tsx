@@ -393,6 +393,7 @@ export default function App() {
               onGoLibrary={() => go('library')}
               onGoAnalysis={() => go('discoveries')}
               onGoIdeas={() => go('ideas')}
+              onGoSpace={() => go('space')}
             />
           )}
           {page === 'record' && (
