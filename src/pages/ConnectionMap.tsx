@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AnalysisResult, Experience } from '@/types/analysis';
 import EvidenceLinks from '@/components/EvidenceLinks';
+import FlowSteps from '@/components/FlowSteps';
 import { KIND_LABEL, experienceTitle } from '@/lib/experienceUtils';
 import { Minus, Network, Plus, RotateCcw, ScatterChart, X } from 'lucide-react';
 
@@ -34,8 +35,8 @@ interface MapNode {
 // 発光やグラデーションは使わず、種類ごとに抑えた単色で区別する。
 const KIND_CLASS: Record<NodeKind, string> = {
   experience: 'border-sky-400/40 bg-[#10233f] text-sky-100',
-  discovery: 'border-violet-300/40 bg-[#1d1830] text-violet-100',
-  idea: 'border-amber-300/40 bg-[#241d10] text-amber-100',
+  discovery: 'border-white/25 bg-[#162033] text-slate-100',
+  idea: 'border-sky-300/50 bg-[#0d2a42] text-sky-50',
 };
 
 const KIND_NAME: Record<NodeKind, string> = {
@@ -468,6 +469,7 @@ export default function ConnectionMap(props: Props) {
         <p className="text-xs text-slate-500">
           {view === 'space' ? '近い点ほど、意味が近い経験です。' : '経験・発見・アイデアの関係図です。'}
         </p>
+        <FlowSteps current="space" onDiscovery={props.onGoAnalysis} className="text-xs" />
         {view === 'map' && props.experiences.length > 10 && (
           <span className="text-[11px] text-amber-200/80">根拠に使われた経験を優先して10件表示中（全{props.experiences.length}件）</span>
         )}
@@ -477,8 +479,8 @@ export default function ConnectionMap(props: Props) {
         {view === 'map' && (
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sky-400" /> 経験</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-violet-300" /> 発見</span>
-            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-300" /> アイデア</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300" /> 発見</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sky-200" /> アイデア</span>
           </div>
         )}
         {/* 大きな表示を圧迫しないよう、未反映の注意はヘッダー内の小さな表示に留める。

@@ -20,6 +20,7 @@ import { ANALYSIS_FALLBACK_LABEL } from '@/lib/analysisFallback';
 import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
 import EvidenceLinks from '@/components/EvidenceLinks';
+import FlowSteps from '@/components/FlowSteps';
 import useModalFocus from '@/hooks/useModalFocus';
 import { experienceTitle } from '@/lib/experienceUtils';
 import { expansionAsIdea } from '@/lib/ideaExpansion';
@@ -75,7 +76,7 @@ export default function IdeaDiscovery(props: Props) {
   if (!result || result.ideas.length === 0) {
     return (
       <div>
-        <PageHeader icon={<Lightbulb size={20} />} title="アイデア" subtitle="発見をもとに、新しい挑戦のアイデアを提案します。" />
+        <PageHeader icon={<Lightbulb size={20} />} title="アイデア" subtitle="発見から、次の一歩へ。" />
         <div className="nova-card border-dashed p-12 text-center">
           <p className="text-sm text-slate-400">
             {props.regenerating
@@ -333,6 +334,7 @@ export default function IdeaDiscovery(props: Props) {
         title="アイデア"
         subtitle="x²+1で広げて、次の一歩まで。"
       />
+      <FlowSteps current="idea" onDiscovery={props.onGoAnalysis} className="-mt-3 mb-5 text-xs" />
       <section className="nova-hero mb-5 px-5 py-5 sm:px-6" aria-label="x²+1機能">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-2xl font-semibold tracking-tight text-white">x²+1</span>

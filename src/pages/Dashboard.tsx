@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AnalysisResult, Experience, ExperiencePhoto } from '@/types/analysis';
 import type { ExperienceInput } from '@/hooks/useAppData';
 import PhotoPicker from '@/components/PhotoPicker';
+import FlowSteps from '@/components/FlowSteps';
 import { RECORD_MODES, type RecordMode } from '@/lib/recordModes';
 import {
   clearInputDraft,
@@ -138,21 +139,13 @@ export default function Dashboard(props: DashboardProps) {
             </p>
           )}
 
-          <nav className="mt-8 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm" aria-label="アプリの流れ">
-            <span className="font-medium text-white">記録</span>
-            <span aria-hidden="true" className="text-slate-600">→</span>
-            <button onClick={props.onGoAnalysis} className="rounded-md px-1 py-0.5 text-slate-300 transition hover:bg-white/5 hover:text-white">
-              発見
-            </button>
-            <span aria-hidden="true" className="text-slate-600">→</span>
-            <button onClick={props.onGoSpace} className="rounded-md px-1 py-0.5 text-slate-300 transition hover:bg-white/5 hover:text-white">
-              意味空間
-            </button>
-            <span aria-hidden="true" className="text-slate-600">→</span>
-            <button onClick={props.onGoIdeas} className="rounded-md px-1 py-0.5 font-medium text-sky-300 transition hover:bg-white/5 hover:text-sky-200">
-              アイデア x²+1
-            </button>
-          </nav>
+          <FlowSteps
+            current="record"
+            onDiscovery={props.onGoAnalysis}
+            onSpace={props.onGoSpace}
+            onIdea={props.onGoIdeas}
+            className="mt-8"
+          />
 
           <div className="mt-5 flex flex-wrap gap-2" aria-label="入力方式を選んで記録">
             {RECORD_MODES.map((item) => (

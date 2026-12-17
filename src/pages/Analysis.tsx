@@ -5,6 +5,7 @@ import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
 import EvidenceLinks from '@/components/EvidenceLinks';
 import SignalOverview from '@/components/SignalOverview';
+import FlowSteps from '@/components/FlowSteps';
 import { buildAnalysisSignals } from '@/lib/analysisSignals';
 import { analysisRunActionPlacement } from '@/lib/analysisDisplay';
 import { isAdaptionAnalysisConfigured } from '@/services/analysisService';
@@ -85,7 +86,7 @@ export default function Analysis(props: Props) {
       <PageHeader
         icon={<Search size={20} />}
         title="発見"
-        subtitle="経験同士のつながりを、根拠付きの仮説として出します。"
+        subtitle="つながりを、根拠付きで。"
         action={
           runActionInIdleCard ? undefined : (
             <button
@@ -110,20 +111,12 @@ export default function Analysis(props: Props) {
                 ? 'Adaption接続設定済み（分析時に確認）'
                 : 'デモ分析'}
         </span>
-        {/* 結果がある時だけ、既存の行の右側へ見る順番を1行で置く（新しい帯は増やさない）。 */}
-        {result && result.discoveries.length > 0 && (
-          <nav aria-label="次に見る順番" className="ml-auto flex items-center gap-1.5 text-xs text-slate-500">
-            <span>「なぜ？」で根拠</span>
-            <span aria-hidden="true">→</span>
-            <button onClick={() => props.onGoSpace()} className="rounded-md px-1 py-0.5 text-sky-300 hover:bg-white/5 hover:text-sky-200">
-              意味空間
-            </button>
-            <span aria-hidden="true">→</span>
-            <button onClick={() => props.onGoIdeas()} className="rounded-md px-1 py-0.5 text-sky-300 hover:bg-white/5 hover:text-sky-200">
-              アイデア
-            </button>
-          </nav>
-        )}
+        <FlowSteps
+          current="discovery"
+          onSpace={props.onGoSpace}
+          onIdea={props.onGoIdeas}
+          className="ml-auto text-xs"
+        />
       </div>
 
       {props.analysis.status === 'done' && props.analysis.notice && (
