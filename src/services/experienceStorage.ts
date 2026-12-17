@@ -2,6 +2,7 @@ import type {
   AnalysisResult,
   DiscoveryFeedback,
   Experience,
+  IdeaExpansion,
   IdeaFeedback,
   IdeaStatus,
 } from '@/types/analysis';
@@ -14,6 +15,7 @@ const ANALYSIS_KEY = 'eda2026:analysis-result';
 const FEEDBACK_KEY = 'eda2026:discovery-feedback';
 const IDEA_STATE_KEY = 'eda2026:idea-state';
 const IDEA_FEEDBACK_KEY = 'eda2026:idea-feedback';
+const IDEA_EXPANSION_KEY = 'eda2026:idea-expansions';
 const YES_NO_SIGNAL_KEY = 'eda2026:yesno-signals';
 const YES_NO_ANSWERED_KEY = 'eda2026:yesno-answered';
 const CHOICE_RECENT_KEY = 'eda2026:choice-recent-prompts';
@@ -314,6 +316,53 @@ export function saveIdeaFeedback(
   return writeJson(IDEA_FEEDBACK_KEY, value);
 }
 
+function normalizeIdeaExpansions(value: unknown): Record<string, IdeaExpansion> {
+  if (!isRecord(value)) return {};
+  const directions = new Set(['practical', 'exploratory', 'unexpected']);
+  const difficulties = new Set(['易しい', '普通', '難しい']);
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([sourceIdeaId, expansion]) => {
+      if (!isRecord(expansion)) return [];
+      const id = cleanStoredString(expansion.id, 200);
+      const expandedTitle = cleanStoredString(expansion.expandedTitle, 300);
+      const expandedSummary = cleanStoredString(expansion.expandedSummary, 3000);
+      const expansionReason = cleanStoredString(expansion.expansionReason, 3000);
+      const nextStep = cleanStoredString(expansion.nextStep, 1000);
+      if (!id || !expandedTitle || !expandedSummary || !expansionReason || !nextStep) return [];
+      return [[sourceIdeaId, {
+        id,
+        sourceIdeaId: cleanStoredString(expansion.sourceIdeaId, 200) ?? sourceIdeaId,
+        sourceIdeaTitle: cleanStoredString(expansion.sourceIdeaTitle, 300) ?? '',
+        expandedTitle,
+        expandedSummary,
+        expansionReason,
+        nextStep,
+        evidenceExperienceIds: cleanStoredStringList(expansion.evidenceExperienceIds, 20, 200),
+        direction: directions.has(String(expansion.direction))
+          ? expansion.direction as IdeaExpansion['direction']
+          : undefined,
+        difficulty: difficulties.has(String(expansion.difficulty))
+          ? expansion.difficulty as IdeaExpansion['difficulty']
+          : undefined,
+        featureLabels: cleanStoredStringList(expansion.featureLabels, 12, 100),
+        relatedDiscoveryIds: cleanStoredStringList(expansion.relatedDiscoveryIds, 12, 200),
+        createdAt: cleanStoredString(expansion.createdAt, 60) ?? new Date().toISOString(),
+        source: expansion.source === 'api' ? 'api' : 'demo',
+      } as IdeaExpansion]];
+    }),
+  );
+}
+
+export function loadIdeaExpansions(): Record<string, IdeaExpansion> {
+  return normalizeIdeaExpansions(readJson<unknown>(IDEA_EXPANSION_KEY, {}));
+}
+
+export function saveIdeaExpansions(
+  value: Record<string, IdeaExpansion>,
+): boolean {
+  return writeJson(IDEA_EXPANSION_KEY, value);
+}
+
 /** バックアップJSON（設定画面のexport形式）で扱うデータ一式。 */
 export interface BackupData {
   experiences: Experience[];
@@ -321,6 +370,8 @@ export interface BackupData {
   discoveryFeedback: Record<string, DiscoveryFeedback>;
   ideaStates: Record<string, IdeaState>;
   ideaFeedback: Record<string, IdeaFeedback>;
+  /** x²+1拡大版。旧バックアップには無いため任意。 */
+  ideaExpansions: Record<string, IdeaExpansion>;
 }
 
 /**
@@ -466,10 +517,19 @@ export function parseBackupJson(text: string): ParseBackupResult {
     return invalidBackup('アイデアへの反応の形式が正しくありません。');
   }
 
+  const rawExpansions = parsed.ideaExpansions ?? {};
+  if (!isRecord(rawExpansions)) {
+    return invalidBackup('x²+1拡大版の形式が正しくありません。');
+  }
+  const ideaExpansions = normalizeIdeaExpansions(rawExpansions);
+  if (!isValidBackupRecord(rawExpansions, ideaExpansions)) {
+    return invalidBackup('x²+1拡大版の形式が正しくありません。');
+  }
+
   return {
     ok: true,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : undefined,
-    data: { experiences, analysisResult, discoveryFeedback, ideaStates, ideaFeedback },
+    data: { experiences, analysisResult, discoveryFeedback, ideaStates, ideaFeedback, ideaExpansions },
   };
 }
 
@@ -484,6 +544,7 @@ export function saveBackupData(data: BackupData, previous: BackupData): boolean 
     () => saveDiscoveryFeedback(data.discoveryFeedback),
     () => saveIdeaStates(data.ideaStates),
     () => saveIdeaFeedback(data.ideaFeedback),
+    () => saveIdeaExpansions(data.ideaExpansions),
   ];
   if (writes.every((write) => write())) return true;
   saveExperiences(previous.experiences);
@@ -491,6 +552,7 @@ export function saveBackupData(data: BackupData, previous: BackupData): boolean 
   saveDiscoveryFeedback(previous.discoveryFeedback);
   saveIdeaStates(previous.ideaStates);
   saveIdeaFeedback(previous.ideaFeedback);
+  saveIdeaExpansions(previous.ideaExpansions);
   return false;
 }
 
@@ -715,7 +777,7 @@ export function loadStoredBytes(): number | null {
 
 export function clearAllData(): void {
   try {
-    [EXPERIENCES_KEY, ANALYSIS_KEY, FEEDBACK_KEY, IDEA_STATE_KEY, IDEA_FEEDBACK_KEY, YES_NO_SIGNAL_KEY, YES_NO_ANSWERED_KEY, CHOICE_RECENT_KEY, INPUT_DRAFT_KEY].forEach(
+    [EXPERIENCES_KEY, ANALYSIS_KEY, FEEDBACK_KEY, IDEA_STATE_KEY, IDEA_FEEDBACK_KEY, IDEA_EXPANSION_KEY, YES_NO_SIGNAL_KEY, YES_NO_ANSWERED_KEY, CHOICE_RECENT_KEY, INPUT_DRAFT_KEY].forEach(
       (key) => localStorage.removeItem(key),
     );
   } catch {
