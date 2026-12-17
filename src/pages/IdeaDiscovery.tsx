@@ -76,7 +76,7 @@ export default function IdeaDiscovery(props: Props) {
     return (
       <div>
         <PageHeader icon={<Lightbulb size={20} />} title="アイデア" subtitle="発見をもとに、新しい挑戦のアイデアを提案します。" />
-        <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
+        <div className="nova-card border-dashed p-12 text-center">
           <p className="text-sm text-slate-400">
             {props.regenerating
               ? '分析しています。完了するとアイデアが出ます。'
@@ -102,7 +102,7 @@ export default function IdeaDiscovery(props: Props) {
         <button
           type="button"
           onClick={() => props.onExpandIdea(idea, ideaId)}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-400"
+          className="nova-btn-primary mt-4 w-full py-3 font-semibold"
         >
           <Sparkles size={16} /> x²+1 で広げる
         </button>
@@ -114,7 +114,7 @@ export default function IdeaDiscovery(props: Props) {
       .map((id) => props.experiences.find((experience) => experience.id === id))
       .filter((experience): experience is Experience => Boolean(experience));
     return (
-      <section className="mt-4 rounded-3xl border border-sky-400/25 bg-sky-400/5 p-4" aria-label="x²+1拡大版">
+      <section className="nova-card nova-card-accent mt-4 p-5" aria-label="x²+1拡大版">
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-semibold tracking-wide text-sky-200">x²+1</p>
           <button type="button" onClick={() => props.onRemoveExpansion(ideaId)} className="text-[11px] text-slate-500 hover:text-slate-300">閉じる</button>
@@ -152,7 +152,7 @@ export default function IdeaDiscovery(props: Props) {
                 type="button"
                 aria-pressed={selected}
                 onClick={() => props.onSetIdeaFeedback(expandedIdea, expansion.id, selected ? null : verdict.id, props.ideaFeedback[expansion.id]?.reasons ?? [])}
-                className={`rounded-xl px-3 py-2 text-xs ring-1 transition ${selected ? 'bg-pink-400/20 text-pink-50 ring-pink-300/60' : 'bg-white/5 text-slate-300 ring-white/10 hover:text-white'}`}
+                className={`rounded-xl px-3 py-2 text-xs ring-1 transition ${selected ? 'bg-white text-slate-950 ring-white' : 'bg-white/5 text-slate-300 ring-white/10 hover:text-white'}`}
               >
                 {verdict.label}
               </button>
@@ -205,7 +205,7 @@ export default function IdeaDiscovery(props: Props) {
                   }
                   className={`rounded-xl px-3 py-2 text-xs ring-1 transition ${
                     selected
-                      ? 'bg-pink-400/20 text-pink-50 ring-pink-300/60'
+                      ? 'bg-white text-slate-950 ring-white'
                       : 'bg-white/5 text-slate-300 ring-white/10 hover:text-white'
                   }`}
                 >
@@ -241,7 +241,7 @@ export default function IdeaDiscovery(props: Props) {
                       }
                       className={`rounded-full px-2.5 py-1 text-[11px] ring-1 transition ${
                         selected
-                          ? 'bg-violet-400/25 text-violet-50 ring-violet-300/60'
+                          ? 'bg-sky-400/20 text-sky-50 ring-sky-300/50'
                           : 'bg-white/5 text-slate-400 ring-white/10 hover:text-white'
                       }`}
                     >
@@ -264,7 +264,7 @@ export default function IdeaDiscovery(props: Props) {
           <div>
             <p className="mb-1.5 text-xs font-medium text-slate-400">活用している特徴</p>
             <div className="flex flex-wrap gap-2">
-              {idea.featureLabels.map((label) => <span key={label} className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-100 ring-1 ring-violet-300/25">{label}</span>)}
+              {idea.featureLabels.map((label) => <span key={label} className="rounded-full bg-white/[0.05] px-3 py-1 text-xs text-slate-200 ring-1 ring-white/10">{label}</span>)}
             </div>
           </div>
         ) : null}
@@ -333,9 +333,9 @@ export default function IdeaDiscovery(props: Props) {
         title="アイデア"
         subtitle="発見から生まれた案を、x²+1で広げて次の一歩まで。"
       />
-      <section className="mb-5 rounded-3xl border border-sky-400/20 bg-sky-400/5 px-5 py-4" aria-label="x²+1機能">
+      <section className="nova-hero mb-5 px-5 py-5 sm:px-6" aria-label="x²+1機能">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="text-lg font-semibold text-white">x²+1</span>
+          <span className="text-2xl font-semibold tracking-tight text-white">x²+1</span>
           <span className="text-xs text-sky-200">2026 = 45² + 1</span>
         </p>
         <p className="mt-1 text-sm text-slate-300">アイデアを広げて、明日できる一歩まで。</p>
@@ -350,7 +350,7 @@ export default function IdeaDiscovery(props: Props) {
           デモ分析のアイデアです{result.fallbackReason ? `（${ANALYSIS_FALLBACK_LABEL[result.fallbackReason]}）` : ''}。
         </p>
       )}
-      <section className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl border border-pink-400/15 bg-pink-400/5 px-5 py-3.5" aria-label="最近の好み">
+      <section className="nova-card mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" aria-label="最近の好み">
         <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-300">
           <Heart size={15} className="shrink-0 text-pink-300" />
           <span className="line-clamp-2">{props.preferenceProfile.summary}</span>
@@ -362,12 +362,12 @@ export default function IdeaDiscovery(props: Props) {
             {props.preferenceProfile.likedDirections
               .filter((item) => item.score > 0)
               .map((item) => (
-                <span key={item.direction} className="rounded-full bg-pink-400/10 px-2.5 py-1 text-pink-100 ring-1 ring-pink-300/25">
+                <span key={item.direction} className="rounded-full bg-white/[0.05] px-2.5 py-1 text-slate-200 ring-1 ring-white/10">
                   {IDEA_DIRECTION_LABEL[item.direction]}
                 </span>
               ))}
             {props.preferenceProfile.likedLabels.map((item) => (
-              <span key={item.label} className="rounded-full bg-violet-400/10 px-2.5 py-1 text-violet-100 ring-1 ring-violet-300/25">
+              <span key={item.label} className="rounded-full bg-white/[0.05] px-2.5 py-1 text-slate-200 ring-1 ring-white/10">
                 {item.label}
               </span>
             ))}
@@ -382,7 +382,7 @@ export default function IdeaDiscovery(props: Props) {
           type="button"
           onClick={() => props.onRegenerate()}
           disabled={props.regenerating}
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-pink-400 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-medium text-slate-950 transition hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw size={14} className={props.regenerating ? 'animate-spin' : ''} />
           {props.regenerating ? '再生成中…' : props.preferenceProfile.feedbackCount > 0 ? '好みを反映して再生成' : 'アイデアを再生成'}
@@ -395,14 +395,14 @@ export default function IdeaDiscovery(props: Props) {
           .map(({ idea, index, score }) => {
           const ideaId = idea.id ?? `idea-${index}`;
           return (
-            <Card key={ideaId} className="flex flex-col p-5 sm:p-6">
+            <Card key={ideaId} className="flex flex-col p-6 sm:p-7">
               <div className="mb-3 flex flex-wrap gap-2">
-                <span className="rounded-md bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-200 ring-1 ring-emerald-300/25">
+                <span className="rounded-md bg-white/[0.05] px-2 py-0.5 text-[11px] text-slate-200 ring-1 ring-white/10">
                   {idea.direction ? DIRECTION_LABEL[idea.direction] : `アイデア ${index + 1}`}
                 </span>
                 {idea.difficulty && <span className="rounded-md bg-slate-400/10 px-2 py-0.5 text-[11px] text-slate-300 ring-1 ring-slate-300/20">難易度：{idea.difficulty}</span>}
                 {props.preferenceProfile.feedbackCount > 0 && (
-                  <span className="rounded-md bg-pink-400/10 px-2 py-0.5 text-[11px] text-pink-200 ring-1 ring-pink-300/25">
+                  <span className="rounded-md bg-sky-400/10 px-2 py-0.5 text-[11px] text-sky-100 ring-1 ring-sky-300/25">
                     好みとの合いやすさ {score >= 1.5 ? '高' : score <= -1.5 ? '低' : '中'}
                   </span>
                 )}

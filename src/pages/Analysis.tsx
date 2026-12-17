@@ -32,13 +32,13 @@ interface Props {
 
 const KIND_STYLE: Record<string, string> = {
   interest: 'bg-sky-400/10 text-sky-200 ring-sky-300/25',
-  behavior: 'bg-amber-400/10 text-amber-200 ring-amber-300/25',
-  motivation: 'bg-rose-400/10 text-rose-200 ring-rose-300/25',
-  growth: 'bg-cyan-400/10 text-cyan-200 ring-cyan-300/25',
-  hidden: 'bg-violet-400/10 text-violet-200 ring-violet-300/25',
-  contradiction: 'bg-fuchsia-400/10 text-fuchsia-200 ring-fuchsia-300/25',
-  strength: 'bg-emerald-400/10 text-emerald-200 ring-emerald-300/25',
-  change: 'bg-cyan-400/10 text-cyan-200 ring-cyan-300/25',
+  behavior: 'bg-white/[0.05] text-slate-200 ring-white/10',
+  motivation: 'bg-white/[0.05] text-slate-200 ring-white/10',
+  growth: 'bg-white/[0.05] text-slate-200 ring-white/10',
+  hidden: 'bg-sky-400/10 text-sky-100 ring-sky-300/25',
+  contradiction: 'bg-white/[0.05] text-slate-200 ring-white/10',
+  strength: 'bg-white/[0.05] text-slate-200 ring-white/10',
+  change: 'bg-white/[0.05] text-slate-200 ring-white/10',
 };
 
 const FEEDBACK_OPTIONS: Array<[DiscoveryFeedback, string]> = [
@@ -85,7 +85,7 @@ export default function Analysis(props: Props) {
           <button
             onClick={() => props.onRun()}
             disabled={props.analysis.status === 'loading' || props.experiences.length === 0}
-            className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="nova-btn-primary disabled:cursor-not-allowed disabled:opacity-40"
           >
             <RefreshCw size={16} className={props.analysis.status === 'loading' ? 'animate-spin' : ''} />
             {props.analysis.status === 'loading' ? '分析しています…' : result ? 'もう一度分析する' : '分析を実行する'}
@@ -142,7 +142,7 @@ export default function Analysis(props: Props) {
       )}
 
       {props.experiences.length === 0 && (
-        <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
+        <div className="nova-card border-dashed p-12 text-center">
           <p className="text-sm text-slate-400">まず経験を記録してください。</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2.5">
             <button onClick={() => void props.onLoadSamplesAndAnalyze()} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 hover:bg-violet-400/20">
@@ -156,7 +156,7 @@ export default function Analysis(props: Props) {
       )}
 
       {props.experiences.length > 0 && props.analysis.status === 'idle' && (
-        <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-10 text-center">
+        <div className="nova-card p-10 text-center">
           <Sparkles className="mx-auto mb-3 text-sky-400/60" size={28} />
           <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。分析を実行してください。</p>
           <p className="mt-2 text-xs text-slate-500">初回だけモデル取得（約135MB）があります。詳細は設定へ。</p>
@@ -167,7 +167,7 @@ export default function Analysis(props: Props) {
       )}
 
       {loadingProgress && (
-        <div className="rounded-3xl border border-sky-400/20 bg-sky-400/5 p-6" aria-label="分析中" aria-live="polite">
+        <div className="nova-card p-6" aria-label="分析中" aria-live="polite">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-sm font-medium text-white">分析しています</h2>
@@ -210,7 +210,7 @@ export default function Analysis(props: Props) {
       )}
 
       {props.analysis.status === 'error' && (
-        <div className="rounded-3xl border border-rose-400/20 bg-rose-400/5 p-6 text-center">
+        <div className="nova-card p-6 text-center">
           <p className="text-sm text-rose-200">{props.analysis.message}</p>
           <button onClick={() => props.onRun()} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10"><RefreshCw size={15} /> 再試行する</button>
         </div>
@@ -228,7 +228,7 @@ export default function Analysis(props: Props) {
             発見はすべて仮説です。
           </p>
           {signals.embedding?.source === 'embedding' && (
-            <details className="mb-6 rounded-3xl border border-white/5 bg-white/[0.02] px-5 py-4" aria-label="Embeddingで見つけた関係">
+            <details className="nova-card mb-6 px-5 py-4" aria-label="Embeddingで見つけた関係">
               <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-white marker:text-slate-500">
                 <Network size={16} className="text-sky-300" /> 意味の近さで見つけた関係
               </summary>
@@ -277,7 +277,7 @@ export default function Analysis(props: Props) {
               const discoveryId = discovery.id ?? `discovery-${index}`;
               const currentFeedback = props.feedback[discoveryId];
               return (
-                <Card key={discoveryId} className="flex flex-col p-5 sm:p-6">
+                <Card key={discoveryId} className="flex flex-col p-6 sm:p-7">
                   <div className="mb-3 flex flex-wrap items-center gap-2">
                     {discovery.kind && (
                       <span className={`rounded-md px-2 py-0.5 text-[11px] ring-1 ${KIND_STYLE[discovery.kind] ?? 'bg-slate-400/10 text-slate-200 ring-slate-300/20'}`}>
@@ -383,7 +383,7 @@ export default function Analysis(props: Props) {
             })}
           </div>
           <div className="mt-10 text-center">
-            <button onClick={() => props.onGoIdeas()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/90 px-6 py-3 text-sm font-medium text-white transition hover:bg-emerald-400">
+            <button onClick={() => props.onGoIdeas()} className="nova-btn-primary px-6 py-3">
               <Sparkles size={16} /> アイデアを見る <ArrowRight size={16} />
             </button>
           </div>

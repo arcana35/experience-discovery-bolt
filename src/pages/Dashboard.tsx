@@ -9,7 +9,7 @@ import {
   loadInputDrafts,
   saveInputDraft,
 } from '@/services/experienceStorage';
-import { ArrowRight, History, Lightbulb, Save, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Lightbulb, Save, Search, Sparkles } from 'lucide-react';
 
 interface DashboardProps {
   experiences: Experience[];
@@ -25,7 +25,6 @@ interface DashboardProps {
   onGoLibrary: () => void;
   onGoAnalysis: () => void;
   onGoIdeas: () => void;
-  onGoIdeaLink: () => void;
 }
 
 export default function Dashboard(props: DashboardProps) {
@@ -75,15 +74,16 @@ export default function Dashboard(props: DashboardProps) {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <section className="rounded-[2rem] border border-white/10 bg-[#0d1730] px-5 py-7 sm:px-8">
-        <h1 className="text-2xl font-semibold leading-snug text-white sm:text-3xl">
+      <section className="nova-hero px-5 py-8 sm:px-9 sm:py-10">
+        <p className="nova-eyebrow">2026 = 45² + 1</p>
+        <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
           経験から、つながりを見つける。
         </h1>
         <p className="mt-2 text-sm text-slate-400">
-          小さな経験を置くほど、共通点や意外な関連が見えてきます。
+          経験を置く。つながりが見える。
         </p>
 
-        <div className="mt-6 rounded-3xl border border-white/10 bg-[#081225]/80 p-4 sm:p-5">
+        <div className="nova-card mt-8 p-4 sm:p-5">
           <label htmlFor="quick-experience" className="text-sm font-medium text-white">
             どんな経験があった？
           </label>
@@ -96,11 +96,8 @@ export default function Dashboard(props: DashboardProps) {
             }}
             rows={3}
             placeholder="短い一文で大丈夫です。"
-            className="mt-3 min-h-24 w-full resize-y rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-base leading-relaxed text-white placeholder:text-slate-500 focus:border-sky-300/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+            className="nova-input mt-3 min-h-24 w-full resize-y px-4 py-3 text-base leading-relaxed"
           />
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            書きかけは下書きとしてこのブラウザに残ります。写真は残りません。
-          </p>
           <div className="mt-3">
             <PhotoPicker photo={photo} onChange={setPhoto} compact />
           </div>
@@ -117,7 +114,7 @@ export default function Dashboard(props: DashboardProps) {
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <button
               onClick={saveQuick}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-sky-400"
+              className="nova-btn-primary"
             >
               <Save size={16} /> 保存する
             </button>
@@ -126,9 +123,9 @@ export default function Dashboard(props: DashboardProps) {
                 <button
                   key={item.id}
                   onClick={() => props.onGoExperience(item.id)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1.5 text-xs text-slate-300 ring-1 ring-white/10 transition hover:bg-sky-400/10 hover:text-white"
+                  className="nova-chip"
                 >
-                  <item.icon size={13} className="text-sky-300" />
+                  <item.icon size={13} className="text-[var(--nova-accent)]" />
                   {item.label}
                 </button>
               ))}
@@ -149,8 +146,8 @@ export default function Dashboard(props: DashboardProps) {
                 });
               }}
               className={`${experiences.length === 0
-                ? 'ml-auto inline-flex items-center gap-1.5 rounded-xl bg-violet-400/15 px-4 py-2.5 text-sm font-medium text-violet-100 ring-1 ring-violet-300/30 transition hover:bg-violet-400/25'
-                : 'ml-auto inline-flex items-center gap-1.5 text-xs text-violet-200/80 transition hover:text-violet-100'} disabled:cursor-not-allowed disabled:opacity-40`}
+                ? 'nova-btn-secondary ml-auto'
+                : 'ml-auto inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-white'} disabled:cursor-not-allowed disabled:opacity-40`}
               title={props.analysisLoading ? '分析中です。完了してから試してください' : '初回分析ではEmbeddingモデル（約135MB）の取得があります'}
             >
               <Sparkles size={13} /> {props.analysisLoading ? '分析しています…' : 'サンプルで分析まで試す'}
@@ -174,8 +171,8 @@ export default function Dashboard(props: DashboardProps) {
         </p>
       </section>
 
-      <section className="mt-5 grid gap-5 lg:grid-cols-2">
-        <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5">
+      <section className="mt-5 grid gap-4 lg:grid-cols-2">
+        <article className="nova-card p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-medium text-white">最近の経験</h2>
             <button onClick={props.onGoLibrary} className="inline-flex items-center gap-1 text-xs text-sky-300 hover:text-sky-200">
@@ -198,25 +195,10 @@ export default function Dashboard(props: DashboardProps) {
           )}
         </article>
 
-        <div className="grid gap-5">
-          <button
-            onClick={props.onGoIdeaLink}
-            className="group rounded-3xl border border-sky-300/25 bg-gradient-to-br from-sky-400/10 to-cyan-400/5 p-5 text-left transition hover:border-sky-300/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60"
-          >
+        <div className="grid gap-4">
+          <article className="nova-card p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-sm font-medium text-white">
-              <History size={15} className="text-sky-300" /> 昔のアイデアとのリンク
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              選んだ体験から新しいアイデアを作り、昔のアイデア（I1〜I3）とのつながりを線と理由ラベルで確かめられます。
-            </p>
-            <span className="mt-3 inline-flex items-center gap-1 text-xs text-sky-200 group-hover:text-sky-100">
-              リンクを試す <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />
-            </span>
-          </button>
-
-          <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5">
-            <h2 className="flex items-center gap-2 text-sm font-medium text-white">
-              <Search size={15} className="text-cyan-300" /> 発見
+              <Search size={15} className="text-[var(--nova-accent)]" /> 発見
             </h2>
             {/* タイトル・本文ごと押せるようにし、小さな文字リンクだけを導線にしない */}
             <button
@@ -237,9 +219,9 @@ export default function Dashboard(props: DashboardProps) {
             </button>
           </article>
 
-          <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5">
+          <article className="nova-card p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-sm font-medium text-white">
-              <Lightbulb size={15} className="text-amber-300" /> アイデア
+              <Lightbulb size={15} className="text-[var(--nova-accent)]" /> アイデア
             </h2>
             <button
               onClick={props.onGoIdeas}
