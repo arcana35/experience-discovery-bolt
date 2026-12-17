@@ -62,6 +62,10 @@ import {
   readOnlineStatus,
   subscribeToOnlineStatus,
 } from '@/lib/onlineStatus';
+import {
+  buildChoiceQuestions,
+  buildYesNoPrompts,
+} from '@/lib/inputQuestions';
 import type {
   AnalysisResult,
   Experience,
@@ -1688,5 +1692,89 @@ export function runSmokeTests(): number {
   testPageHash();
   testOnlineStatus();
   testIdeaExpansion();
+  testInputQuestions();
   return passed;
+}
+
+
+function testInputQuestions(): void {
+  const experiences: Experience[] = [
+    makeExperience({ id: 'exp-1', title: 'アプリを作った', body: '画面を直した', categories: ['学び'], createdAt: '2026-01-03T00:00:00.000Z' }),
+    makeExperience({ id: 'exp-2', title: '問題を解いた', body: '一人で考えた', categories: ['学び'], createdAt: '2026-01-02T00:00:00.000Z' }),
+    makeExperience({ id: 'exp-3', title: '本を読んだ', body: '新しい考え方を知った', categories: ['趣味'], createdAt: '2026-01-01T00:00:00.000Z' }),
+  ];
+  const discoveries = [{
+    id: 'disc-1',
+    title: '作って確かめる',
+    description: '仮説',
+    evidenceExperienceIds: ['exp-1'],
+    counterEvidenceExperienceIds: ['exp-2'],
+    confidence: '低' as const,
+    uncertainty: '材料が少ない',
+  }];
+
+  check('選択式: 低確信の発見を確かめる質問を先に出し、理由を添える', () => {
+    const questions = buildChoiceQuestions(
+      experiences,
+      new Date('2026-01-04T12:00:00'),
+      { discoveries },
+    );
+    assert.equal(questions[0].id, 'discovery-check-disc-1');
+    assert.match(questions[0].label, /作って確かめる/);
+    assert.match(questions[0].context, /材料が少ない/);
+    assert.ok(questions[0].options.includes('まだ分からない'));
+  });
+
+  check('選択式: アイデア反応と不足カテゴリを補い、回答済み個別質問は繰り返さない', () => {
+    const context = {
+      ideaFeedback: {
+        idea1: makeFeedback({
+          ideaId: 'idea1',
+          verdict: 'slightly-off',
+          reasons: ['too-hard'],
+        }),
+      },
+    };
+    const questions = buildChoiceQuestions(experiences, new Date('2026-01-04T12:00:00'), context);
+    assert.equal(questions[0].id, 'idea-step-size');
+    assert.ok(questions.some((q) => q.id.startsWith('missing-category-')));
+
+    const answered = [
+      ...experiences,
+      makeExperience({
+        id: 'exp-4',
+        title: '5分だけ',
+        answers: { inputMode: 'choice', promptId: 'idea-step-size', selectedOptions: ['5分だけ'] },
+        createdAt: '2026-01-04T00:00:00.000Z',
+      }),
+    ];
+    const next = buildChoiceQuestions(answered, new Date('2026-01-04T12:00:00'), context);
+    assert.ok(!next.some((q) => q.id === 'idea-step-size'));
+  });
+
+  check('Yes/No: 発見・不足カテゴリを優先し、回答済みを出さない', () => {
+    const prompts = buildYesNoPrompts(experiences, {
+      discoveries,
+      yesNoAnswers: { 'made-something': 'yes' },
+    });
+    assert.equal(prompts[0].id, 'yesno-discovery-disc-1');
+    assert.match(prompts[0].reason ?? '', /材料が少ない/);
+    assert.ok(prompts.some((prompt) => prompt.id.startsWith('yesno-missing-')));
+    assert.ok(!prompts.some((prompt) => prompt.id === 'made-something'));
+  });
+
+  check('Yes/No: Yesの続きを出し、Noの話題は後ろへ回す', () => {
+    const followUp = buildYesNoPrompts(experiences, {
+      yesNoAnswers: { 'likes-making': 'yes' },
+    });
+    assert.equal(followUp[0].id, 'followup-making-share');
+
+    const cooled = buildYesNoPrompts(experiences, {
+      yesNoAnswers: { 'likes-making': 'no' },
+    });
+    const makingIndex = cooled.findIndex((prompt) => prompt.id === 'made-something');
+    const learningIndex = cooled.findIndex((prompt) => prompt.id === 'learned-new');
+    assert.ok(makingIndex > learningIndex);
+    assert.ok(!cooled.some((prompt) => prompt.id === 'likes-making'));
+  });
 }
