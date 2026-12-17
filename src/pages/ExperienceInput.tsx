@@ -5,10 +5,12 @@ import PageHeader from '@/components/PageHeader';
 import ExperienceForm from '@/components/ExperienceForm';
 import InputModes from '@/components/InputModes';
 import { RECORD_MODES, type RecordMode } from '@/lib/recordModes';
+import type { QuestionContext } from '@/lib/inputQuestions';
 import { ArrowRight, BookOpen, Sparkles } from 'lucide-react';
 
 interface Props {
   experiences: Experience[];
+  questionContext?: QuestionContext;
   editing: Experience | null;
   initialMode?: RecordMode;
   onAdd: (input: ExperienceInputData) => boolean;
@@ -128,6 +130,7 @@ export default function ExperienceInput(props: Props) {
             <InputModes
               mode={mode}
               experiences={props.experiences}
+              questionContext={props.questionContext}
               onAdd={props.onAdd}
               onSaved={setMessage}
             />
