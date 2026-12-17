@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type {
   AnalysisResult,
   Experience,
@@ -15,8 +15,11 @@ import {
   ideaPreferenceScore,
 } from '@/lib/ideaPreferences';
 import type { IdeaState } from '@/services/experienceStorage';
+import { ANALYSIS_FALLBACK_LABEL } from '@/lib/analysisFallback';
 import PageHeader from '@/components/PageHeader';
 import Card from '@/components/Card';
+import EvidenceLinks from '@/components/EvidenceLinks';
+import useModalFocus from '@/hooks/useModalFocus';
 import { experienceTitle } from '@/lib/experienceUtils';
 import { ArrowRight, Bookmark, Footprints, Heart, Lightbulb, RefreshCw, X } from 'lucide-react';
 
@@ -36,6 +39,7 @@ interface Props {
   onRegenerate: () => void;
   regenerating: boolean;
   onGoAnalysis: () => void;
+  onSelectEvidence: (experienceId: string) => void;
 }
 
 const DIRECTION_LABEL = {
@@ -60,14 +64,8 @@ export default function IdeaDiscovery(props: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const result = props.result;
 
-  useEffect(() => {
-    if (!selectedId) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedId(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId]);
+  const closeDetail = useCallback(() => setSelectedId(null), []);
+  const { dialogRef, titleId, captureTrigger } = useModalFocus(selectedId !== null, closeDetail);
 
   if (!result || result.ideas.length === 0) {
     return (
@@ -75,11 +73,13 @@ export default function IdeaDiscovery(props: Props) {
         <PageHeader icon={<Lightbulb size={20} />} title="アイデア" subtitle="発見をもとに、新しい挑戦のアイデアを提案します。" />
         <div className="rounded-3xl border border-dashed border-white/10 bg-white/[0.02] p-12 text-center">
           <p className="text-sm text-slate-400">
-            {props.experiences.length === 0
-              ? 'まず経験を記録し、発見の分析を実行してください。'
-              : `経験が${props.experiences.length}件あります。発見の分析を実行するとアイデアが出ます。`}
+            {props.regenerating
+              ? '分析しています。完了するとアイデアが出ます。'
+              : props.experiences.length === 0
+                ? 'まず経験を記録し、発見の分析を実行してください。'
+                : `経験が${props.experiences.length}件あります。発見の分析を実行するとアイデアが出ます。`}
           </p>
-          <button onClick={props.onGoAnalysis} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">発見へ <ArrowRight size={16} /></button>
+          <button onClick={() => props.onGoAnalysis()} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">発見へ <ArrowRight size={16} /></button>
         </div>
       </div>
     );
@@ -203,14 +203,13 @@ export default function IdeaDiscovery(props: Props) {
             </ul>
           </div>
         )}
-        {evidence.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-400">根拠となった経験</p>
-            <div className="flex flex-wrap gap-2">
-              {evidence.map((experience) => <span key={experience.id} className="rounded-lg bg-sky-400/10 px-3 py-1.5 text-xs text-sky-100 ring-1 ring-sky-300/20">{experienceTitle(experience)}</span>)}
-            </div>
-          </div>
-        )}
+        <EvidenceLinks
+          evidence={evidence.map((experience) => ({
+            id: experience.id,
+            title: experienceTitle(experience),
+          }))}
+          onSelect={props.onSelectEvidence}
+        />
         {idea.preferenceNote && (
           <p className="rounded-xl border border-pink-400/20 bg-pink-400/5 px-4 py-3 text-xs leading-relaxed text-pink-100">
             好みの反映：{idea.preferenceNote}
@@ -261,7 +260,16 @@ export default function IdeaDiscovery(props: Props) {
         title="アイデア"
         subtitle="発見から生まれた、次の挑戦の案です。"
       />
-      {result.source !== 'api' && <p className="mb-4 text-xs text-slate-500">デモ分析のアイデアです。</p>}
+      {props.regenerating && (
+        <p className="mb-4 rounded-2xl border border-sky-400/20 bg-sky-400/5 px-4 py-3 text-sm text-sky-100" aria-live="polite">
+          再生成中です。前回のアイデアを表示しています。完了すると新しいアイデアに置き換わります。
+        </p>
+      )}
+      {result.source !== 'api' && (
+        <p className="mb-4 text-xs text-slate-500">
+          デモ分析のアイデアです{result.fallbackReason ? `（${ANALYSIS_FALLBACK_LABEL[result.fallbackReason]}）` : ''}。
+        </p>
+      )}
       <section className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl border border-pink-400/15 bg-pink-400/5 px-5 py-3.5" aria-label="最近の好み">
         <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-300">
           <Heart size={15} className="shrink-0 text-pink-300" />
@@ -292,7 +300,7 @@ export default function IdeaDiscovery(props: Props) {
         </details>
         <button
           type="button"
-          onClick={props.onRegenerate}
+          onClick={() => props.onRegenerate()}
           disabled={props.regenerating}
           className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-pink-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -319,26 +327,26 @@ export default function IdeaDiscovery(props: Props) {
                   </span>
                 )}
               </div>
-              <button onClick={() => setSelectedId(ideaId)} className="text-left">
+              <button onClick={(event) => { captureTrigger(event.currentTarget); setSelectedId(ideaId); }} className="text-left">
                 <h2 className="text-lg font-semibold leading-snug text-white hover:text-sky-100">{idea.title}</h2>
               </button>
               <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-300">{idea.summary}</p>
               {renderDetails(idea, index)}
-              <button onClick={() => setSelectedId(ideaId)} className="mt-4 inline-flex w-fit items-center gap-1 text-xs text-sky-300 hover:text-sky-200">詳細を開く <ArrowRight size={14} /></button>
+              <button onClick={(event) => { captureTrigger(event.currentTarget); setSelectedId(ideaId); }} className="mt-4 inline-flex w-fit items-center gap-1 text-xs text-sky-300 hover:text-sky-200">詳細を開く <ArrowRight size={14} /></button>
             </Card>
           );
         })}
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="アイデアの詳細" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
+        <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm focus:outline-none sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby={titleId} onMouseDown={(event) => { if (event.target === event.currentTarget) closeDetail(); }}>
           <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-white/10 bg-[#101827] p-5 shadow-2xl sm:rounded-3xl sm:p-7">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs text-emerald-300">{selected.direction ? DIRECTION_LABEL[selected.direction] : 'アイデア'}{selected.difficulty ? ` ・ 難易度：${selected.difficulty}` : ''}</p>
-                <h2 className="mt-1 text-xl font-semibold leading-relaxed text-white">{selected.title}</h2>
+                <h2 id={titleId} className="mt-1 text-xl font-semibold leading-relaxed text-white">{selected.title}</h2>
               </div>
-              <button onClick={() => setSelectedId(null)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={18} /></button>
+              <button autoFocus onClick={closeDetail} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={18} /></button>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-slate-300">{selected.summary}</p>
             {renderDetails(selected, selectedIndex, true)}

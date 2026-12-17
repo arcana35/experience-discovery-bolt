@@ -2,6 +2,7 @@ import type { ExperiencePhoto } from '@/types/analysis';
 
 const MAX_EDGE = 900;
 const JPEG_QUALITY = 0.78;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 /**
  * 写真をブラウザ内だけで縮小する。外部送信はしない。
@@ -12,6 +13,9 @@ export async function fileToExperiencePhoto(
 ): Promise<ExperiencePhoto> {
   if (!file.type.startsWith('image/')) {
     throw new Error('画像ファイルを選んでください。');
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error('写真が大きすぎます。25MB以下の画像を選んでください。');
   }
 
   const objectUrl = URL.createObjectURL(file);

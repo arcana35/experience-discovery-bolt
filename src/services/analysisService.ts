@@ -1,4 +1,5 @@
 import type {
+  AnalysisFallbackReason,
   AnalysisResult,
   Discovery,
   Experience,
@@ -15,6 +16,7 @@ import {
   attachSignalsToDiscoveries,
   buildAnalysisSignals,
 } from '@/lib/analysisSignals';
+import { fallbackReasonFromServerError } from '@/lib/analysisFallback';
 import {
   getExperienceEmbeddings,
   type EmbeddingProgress,
@@ -71,6 +73,24 @@ const API_TIMEOUT_MS = 55_000;
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
+}
+
+/** デモ分析へ戻る理由の種別だけを持つエラー。本文は結果へ保存しない。 */
+class AnalysisApiError extends Error {
+  readonly fallbackReason: AnalysisFallbackReason;
+
+  constructor(message: string, fallbackReason: AnalysisFallbackReason) {
+    super(message);
+    this.name = 'AnalysisApiError';
+    this.fallbackReason = fallbackReason;
+  }
+}
+
+function fallbackReasonOf(error: unknown): AnalysisFallbackReason {
+  if (error instanceof AnalysisApiError) return error.fallbackReason;
+  // fetch自体の失敗（ネットワーク・DNS・接続拒否）はTypeErrorになる
+  if (error instanceof TypeError) return 'connection-failed';
+  return 'unknown';
 }
 
 function reportEmbeddingProgress(
@@ -155,10 +175,14 @@ export async function analyzeExperiences(
         '[analysisService] API呼び出しに失敗しました。モック結果にフォールバックします。',
         error,
       );
-      return buildMockAnalysis(experiences, signals, options.preferenceProfile, options.discoveryFeedback);
+      return {
+        ...buildMockAnalysis(experiences, signals, options.preferenceProfile, options.discoveryFeedback),
+        fallbackReason: fallbackReasonOf(error),
+      };
     }
   }
 
+  // 接続設定が無効な通常のデモ分析にはfallbackReasonを付けない
   return buildMockAnalysis(experiences, signals, options.preferenceProfile, options.discoveryFeedback);
 }
 
@@ -198,57 +222,120 @@ function validIds(value: unknown, allowed: Set<string>): string[] {
   ))];
 }
 
-/** /api/analyze の応答を検証し、根拠IDを入力経験だけへ絞る。 */
+function cleanText(value: unknown, max = 1200): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim().slice(0, max);
+  return text || undefined;
+}
+
+function cleanStringList(value: unknown, maxItems = 8, maxLength = 80): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(
+    value
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim().slice(0, maxLength))
+      .filter(Boolean),
+  )].slice(0, maxItems);
+}
+
+/** 位置ではなく内容からIDを作る。再生成で別項目へ前回の反応が付くのを防ぐ。 */
+function stableId(prefix: string, parts: string[]): string {
+  let hash = 2166136261;
+  const text = parts.join('\u0000');
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${prefix}-${(hash >>> 0).toString(36)}`;
+}
+
+const DISCOVERY_KINDS = new Set([
+  'interest', 'behavior', 'motivation', 'growth', 'hidden', 'contradiction', 'strength', 'change',
+]);
+const IDEA_DIRECTIONS = new Set(['practical', 'exploratory', 'unexpected']);
+const DIFFICULTIES = new Set(['易しい', '普通', '難しい']);
+const CONFIDENCES = new Set(['高', '中', '低']);
+
+/** /api/analyze の応答を検証し、根拠IDを入力経験だけへ絞る。未知フィールドは画面へ渡さない。 */
 function normalizeApiResult(
   data: unknown,
   experiences: Experience[],
   signals: ReturnType<typeof buildAnalysisSignals>,
 ): AnalysisResult {
   if (!isRecord(data) || data.source !== 'api') {
-    throw new Error('API応答の形式が不正です');
+    throw new AnalysisApiError('API応答の形式が不正です', 'invalid-response');
   }
   const allowed = new Set(experiences.map((experience) => experience.id));
 
   const discoveries: Discovery[] = [];
+  const discoveryIds = new Set<string>();
   if (Array.isArray(data.discoveries)) {
-    for (const item of data.discoveries) {
+    for (const item of data.discoveries.slice(0, 8)) {
       if (!isRecord(item)) continue;
-      const evidenceExperienceIds = validIds(item.evidenceExperienceIds, allowed);
-      if (
-        typeof item.title !== 'string' || !item.title.trim() ||
-        typeof item.description !== 'string' || !item.description.trim() ||
-        evidenceExperienceIds.length === 0
-      ) continue;
+      const title = cleanText(item.title, 160);
+      const description = cleanText(item.description, 1200);
+      const evidenceExperienceIds = validIds(item.evidenceExperienceIds, allowed).slice(0, 8);
+      if (!title || !description || evidenceExperienceIds.length === 0) continue;
+      const id = stableId('discovery-api', [title, ...evidenceExperienceIds]);
+      if (discoveryIds.has(id)) continue;
+      discoveryIds.add(id);
       discoveries.push({
-        ...(item as unknown as Discovery),
+        id,
+        title,
+        description,
+        reason: cleanText(item.reason, 800),
         evidenceExperienceIds,
-        counterEvidenceExperienceIds: validIds(
-          item.counterEvidenceExperienceIds,
-          allowed,
-        ).filter((id) => !evidenceExperienceIds.includes(id)),
+        counterEvidenceExperienceIds: validIds(item.counterEvidenceExperienceIds, allowed)
+          .filter((evidenceId) => !evidenceExperienceIds.includes(evidenceId))
+          .slice(0, 8),
+        confidence: typeof item.confidence === 'string' && CONFIDENCES.has(item.confidence)
+          ? item.confidence as Discovery['confidence']
+          : undefined,
+        kind: typeof item.kind === 'string' && DISCOVERY_KINDS.has(item.kind)
+          ? item.kind as Discovery['kind']
+          : undefined,
+        uncertainty: cleanText(item.uncertainty, 600),
       });
     }
   }
 
   const ideas: Idea[] = [];
+  const ideaIds = new Set<string>();
   if (Array.isArray(data.ideas)) {
-    for (const item of data.ideas) {
+    for (const item of data.ideas.slice(0, 8)) {
       if (!isRecord(item)) continue;
-      if (
-        typeof item.title !== 'string' || !item.title.trim() ||
-        typeof item.summary !== 'string' || !item.summary.trim() ||
-        typeof item.reason !== 'string' || !item.reason.trim() ||
-        typeof item.firstStep !== 'string' || !item.firstStep.trim()
-      ) continue;
+      const title = cleanText(item.title, 160);
+      const summary = cleanText(item.summary, 1000);
+      const reason = cleanText(item.reason, 800);
+      const firstStep = cleanText(item.firstStep, 500);
+      const evidenceExperienceIds = validIds(item.evidenceExperienceIds, allowed).slice(0, 8);
+      if (!title || !summary || !reason || !firstStep || evidenceExperienceIds.length === 0) continue;
+      const id = stableId('idea-api', [title, ...evidenceExperienceIds]);
+      if (ideaIds.has(id)) continue;
+      ideaIds.add(id);
       ideas.push({
-        ...(item as unknown as Idea),
-        evidenceExperienceIds: validIds(item.evidenceExperienceIds, allowed),
+        id,
+        title,
+        summary,
+        reason,
+        firstStep,
+        direction: typeof item.direction === 'string' && IDEA_DIRECTIONS.has(item.direction)
+          ? item.direction as Idea['direction']
+          : undefined,
+        difficulty: typeof item.difficulty === 'string' && DIFFICULTIES.has(item.difficulty)
+          ? item.difficulty as Idea['difficulty']
+          : undefined,
+        evidenceExperienceIds,
+        featureLabels: cleanStringList(item.featureLabels),
+        relatedDiscoveryIds: cleanStringList(item.relatedDiscoveryIds, 8, 120)
+          .filter((discoveryId) => discoveryIds.has(discoveryId)),
+        preferenceNote: cleanText(item.preferenceNote, 500),
       });
     }
   }
 
   if (discoveries.length === 0 || ideas.length === 0) {
-    throw new Error('API応答に有効な発見またはアイデアがありません');
+    throw new AnalysisApiError('API応答に有効な発見またはアイデアがありません', 'invalid-response');
   }
 
   return {
@@ -260,7 +347,6 @@ function normalizeApiResult(
         : new Date().toISOString(),
     source: 'api',
     inputExperienceIds: experiences.map((experience) => experience.id),
-    // 分析シグナルはローカル計算結果を正として保持する。
     signals,
   };
 }
@@ -277,13 +363,17 @@ async function callApi(
   discoveryFeedback?: DiscoveryFeedbackSummary,
 ): Promise<AnalysisResult> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, API_TIMEOUT_MS);
   const handleAbort = () => controller.abort();
   externalSignal?.addEventListener('abort', handleAbort, { once: true });
   try {
     const res = await fetch(ANALYSIS_API_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Nova-Client': 'web' },
       body: JSON.stringify({
         experiences: experiences.map(toApiExperience),
         signals,
@@ -296,12 +386,31 @@ async function callApi(
       signal: controller.signal,
     });
     if (!res.ok) {
-      throw new Error(`API error: ${res.status}`);
+      // サーバーのエラーコードだけを読み、理由の種別へ落とす（本文は保持しない）
+      const body: unknown = await res.json().catch(() => null);
+      const code = isRecord(body) ? body.error : undefined;
+      throw new AnalysisApiError(
+        `API error: ${res.status}`,
+        fallbackReasonFromServerError(code, res.status),
+      );
     }
-    const result = normalizeApiResult(await res.json(), experiences, signals);
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) throw error;
+      throw new AnalysisApiError('API応答をJSONとして読めませんでした', 'invalid-response');
+    }
+    const result = normalizeApiResult(data, experiences, signals);
     return preferenceProfile
-      ? { ...result, ideas: applyPreferencesToIdeas(result.ideas, preferenceProfile) }
+      ? { ...result, ideas: applyPreferencesToIdeas(result.ideas, preferenceProfile, { rewrite: false }) }
       : result;
+  } catch (error) {
+    // 自前のタイムアウトはユーザーキャンセルではない。通常エラーにしてデモ分析へ戻す。
+    if (timedOut && !externalSignal?.aborted) {
+      throw new AnalysisApiError('Adaption APIが時間内に返りませんでした', 'timeout');
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener('abort', handleAbort);
@@ -324,5 +433,13 @@ export async function analyzeWithRetry(
     }
   }
   console.warn('[analysisService] 再試行も失敗。モックにフォールバックします。', lastError);
-  return buildMockAnalysis(experiences);
+  const result = buildMockAnalysis(
+    experiences,
+    buildAnalysisSignals(experiences),
+    options.preferenceProfile,
+    options.discoveryFeedback,
+  );
+  return lastError instanceof AnalysisApiError
+    ? { ...result, fallbackReason: lastError.fallbackReason }
+    : result;
 }

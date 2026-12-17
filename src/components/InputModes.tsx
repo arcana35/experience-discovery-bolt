@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Experience,
   ExperiencePhoto,
@@ -11,10 +11,13 @@ import {
   YES_NO_PROMPTS,
 } from '@/lib/inputQuestions';
 import {
+  clearInputDraft,
   loadChoiceRecentPromptIds,
+  loadInputDrafts,
   loadYesNoAnswered,
   loadYesNoSignals,
   saveChoiceRecentPromptIds,
+  saveInputDraft,
   saveYesNoAnswered,
   saveYesNoSignals,
   type YesNoAnsweredState,
@@ -91,11 +94,19 @@ function CategoryPicker({
 }
 
 function FreeTextMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
-  const [body, setBody] = useState('');
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState('');
-  const [categories, setCategories] = useState<string[]>([]);
+  // 画面を離れたり再読み込みしたりしても書きかけが戻るよう、下書きから復元して変更のたびに保存する
+  const [initialDraft] = useState(() => loadInputDrafts().freeText);
+  const [body, setBody] = useState(initialDraft?.body ?? '');
+  const [title, setTitle] = useState(initialDraft?.title ?? '');
+  const [date, setDate] = useState(initialDraft?.date ?? '');
+  const [categories, setCategories] = useState<string[]>(
+    initialDraft?.categories ?? [],
+  );
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    saveInputDraft('freeText', { body, title, date, categories });
+  }, [body, title, date, categories]);
 
   const save = () => {
     if (!body.trim()) {
@@ -118,7 +129,10 @@ function FreeTextMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
     }
     setBody('');
     setTitle('');
+    setDate('');
+    setCategories([]);
     setError('');
+    clearInputDraft('freeText');
     onSaved('自由記述の経験を保存しました。');
   };
 
@@ -139,7 +153,7 @@ function FreeTextMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
             if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') save();
           }}
         />
-        <p className="mt-1.5 text-[11px] text-slate-500">一文でも保存できます。Ctrl / Cmd + Enterでも保存できます。</p>
+        <p className="mt-1.5 text-[11px] text-slate-500">一文でも保存できます。Ctrl / Cmd + Enterでも保存できます。書きかけは下書きとしてこのブラウザに残ります。</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_180px]">
           <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="タイトル（任意）" className={inputClass} />
           <input type="date" value={date} title="日付（任意）" onChange={(event) => setDate(event.target.value)} aria-label="経験の日付" className={`${inputClass} [color-scheme:dark]`} />
@@ -157,9 +171,17 @@ function FreeTextMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
 
 function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
   const [photo, setPhoto] = useState<ExperiencePhoto | undefined>();
-  const [note, setNote] = useState('');
-  const [categories, setCategories] = useState<string[]>([]);
+  // 下書きに残すのはメモとカテゴリだけ。写真dataUrlと写真の説明文は残さない
+  const [initialDraft] = useState(() => loadInputDrafts().photo);
+  const [note, setNote] = useState(initialDraft?.note ?? '');
+  const [categories, setCategories] = useState<string[]>(
+    initialDraft?.categories ?? [],
+  );
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    saveInputDraft('photo', { note, categories });
+  }, [note, categories]);
 
   const save = () => {
     if (!photo) {
@@ -183,7 +205,9 @@ function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
     }
     setPhoto(undefined);
     setNote('');
+    setCategories([]);
     setError('');
+    clearInputDraft('photo');
     onSaved('写真の経験を保存しました。');
   };
 
@@ -208,6 +232,9 @@ function PhotoMode({ onAdd, onSaved }: Pick<Props, 'onAdd' | 'onSaved'>) {
           placeholder="どこで、誰と、何をしていた写真ですか？その時どう感じましたか？"
           className={`${inputClass} resize-y leading-relaxed`}
         />
+        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+          メモとカテゴリは下書きとして残ります。写真そのものは残らないため、再読み込み後は選び直してください。
+        </p>
       </div>
       <CategoryPicker categories={categories} onChange={setCategories} />
       {error && <p className="rounded-xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-200">{error}</p>}
@@ -230,10 +257,37 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
     };
     return [...baseQuestions].sort((a, b) => rank(a.id) - rank(b.id));
   }, [baseQuestions, recentIds]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [note, setNote] = useState('');
-  const [error, setError] = useState('');
   const question = questions[0];
+  // 下書きは同じ質問が表示されている時だけ復元する。質問が変われば、
+  // 画面内の書きかけと同じく下書きも捨てる（古い回答が後から戻らないように）。
+  const [initialDraft] = useState(() => loadInputDrafts().choice);
+  const restoredDraft =
+    initialDraft?.promptId === question.id ? initialDraft : undefined;
+  const [selected, setSelected] = useState<string[]>(() =>
+    restoredDraft
+      ? restoredDraft.selected.filter((option) =>
+          question.options.includes(option),
+        )
+      : [],
+  );
+  const [note, setNote] = useState(restoredDraft?.note ?? '');
+  const [error, setError] = useState('');
+  const questionIdRef = useRef(question.id);
+  useEffect(() => {
+    // 表示中の質問と違う下書きは古いものとして消す
+    if (initialDraft && initialDraft.promptId !== questionIdRef.current) {
+      clearInputDraft('choice');
+    }
+  }, [initialDraft]);
+  useEffect(() => {
+    if (questionIdRef.current !== question.id) {
+      questionIdRef.current = question.id;
+      setSelected([]);
+      setNote('');
+      setError('');
+      clearInputDraft('choice');
+    }
+  }, [question.id]);
 
   const markShown = (id: string) => {
     setRecentIds((current) => {
@@ -276,6 +330,7 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
     setSelected([]);
     setNote('');
     setError('');
+    clearInputDraft('choice');
     markShown(question.id);
     onSaved('選択式質問の回答を経験として保存しました。次の質問を表示しています。');
   };
@@ -293,13 +348,17 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
                 key={option}
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() =>
-                  setSelected((current) =>
-                    isSelected
-                      ? current.filter((item) => item !== option)
-                      : [...current, option],
-                  )
-                }
+                onClick={() => {
+                  const next = isSelected
+                    ? selected.filter((item) => item !== option)
+                    : [...selected, option];
+                  setSelected(next);
+                  saveInputDraft('choice', {
+                    promptId: question.id,
+                    selected: next,
+                    note,
+                  });
+                }}
                 className={`flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm ring-1 transition ${
                   isSelected
                     ? 'bg-cyan-400/20 text-cyan-50 ring-cyan-300/60'
@@ -320,7 +379,14 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
         <input
           id="choice-note"
           value={note}
-          onChange={(event) => setNote(event.target.value)}
+          onChange={(event) => {
+            setNote(event.target.value);
+            saveInputDraft('choice', {
+              promptId: question.id,
+              selected,
+              note: event.target.value,
+            });
+          }}
           placeholder="具体的な出来事を短く"
           className={inputClass}
         />
@@ -334,6 +400,9 @@ function ChoiceMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
           type="button"
           onClick={() => {
             setSelected([]);
+            setNote('');
+            setError('');
+            clearInputDraft('choice');
             markShown(question.id);
           }}
           className="rounded-xl bg-white/5 px-4 py-3 text-sm text-slate-300 ring-1 ring-white/10 transition hover:bg-white/10"
@@ -397,6 +466,7 @@ function YesNoMode({ experiences, onAdd, onSaved }: Omit<Props, 'mode'>) {
   };
 
   const reset = () => {
+    if (!window.confirm('Yes/Noの回答済み状態をリセットしますか？保存済みの経験は消えません。')) return;
     const next: YesNoAnsweredState = { migrated: true, answers: {} };
     saveYesNoAnswered(next);
     saveYesNoSignals([]);

@@ -13,11 +13,17 @@
     "noEmit": true,
     "types": ["node"],
 
+    /* smoke test（scripts/smoke.ts）がsrc側の `@/` エイリアスを辿れるようにする */
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    },
+
     /* Linting */
     "strict": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "api/**/*.ts"]
+  "include": ["vite.config.ts", "api/**/*.ts", "scripts/**/*.ts"]
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 interface CardProps {
   children: ReactNode;
+  id?: string;
   className?: string;
   onClick?: () => void;
   glow?: boolean;
@@ -9,6 +10,7 @@ interface CardProps {
 
 export default function Card({
   children,
+  id,
   className = '',
   onClick,
   glow = false,
@@ -20,7 +22,7 @@ export default function Card({
       : 'border-white/5 bg-white/[0.03] hover:border-white/10') +
     (onClick ? ' cursor-pointer' : '');
   return (
-    <div className={`${base} ${className}`} onClick={onClick}>
+    <div id={id} className={`${base} ${className}`} onClick={onClick}>
       {children}
     </div>
   );

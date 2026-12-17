@@ -57,13 +57,19 @@ export function buildIdeaPreferenceProfile(
       );
     }
     item.reasons.forEach((reason) => {
-      reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
+      // 理由は反応とセットで読む。「新鮮」でも興味なしなら歓迎とは限らない。
+      const positiveReason = reason === 'fresh' || reason === 'fits-me';
+      if ((positiveReason && item.verdict === 'want') || (!positiveReason && item.verdict !== 'want')) {
+        reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
+      }
     });
   });
 
-  const likedDirections = [...directionScores.entries()]
+  const directionList = [...directionScores.entries()]
     .map(([direction, score]) => ({ direction, score: Number(score.toFixed(2)) }))
     .sort((a, b) => b.score - a.score);
+  const likedDirections = directionList.filter((item) => item.score > 0);
+  const avoidedDirections = directionList.filter((item) => item.score < 0).reverse();
   const likedLabels = [...labelScores.entries()]
     .filter(([, score]) => score > 0)
     .map(([label, score]) => ({ label, score: Number(score.toFixed(2)) }))
@@ -94,6 +100,7 @@ export function buildIdeaPreferenceProfile(
   return {
     feedbackCount: entries.length,
     likedDirections,
+    avoidedDirections,
     likedLabels,
     avoidedLabels,
     preferredDifficulty,
@@ -143,7 +150,9 @@ export function ideaPreferenceScore(
 export function applyPreferencesToIdeas(
   ideas: Idea[],
   profile: IdeaPreferenceProfile,
+  options: { rewrite?: boolean } = {},
 ): Idea[] {
+  const rewrite = options.rewrite ?? true;
   if (profile.feedbackCount === 0) return ideas;
   const wantsEasier =
     (profile.reasonCounts['too-hard'] ?? 0) > 0 ||
@@ -159,7 +168,7 @@ export function applyPreferencesToIdeas(
       let difficulty = idea.difficulty;
       let summary = idea.summary;
 
-      if (wantsEasier && (idea.difficulty === '難しい' || idea.difficulty === '普通')) {
+      if (rewrite && wantsEasier && (idea.difficulty === '難しい' || idea.difficulty === '普通')) {
         difficulty = idea.difficulty === '難しい' ? '普通' : '易しい';
         firstStep = `まずは15分だけ小さく試す：${idea.firstStep}`;
         notes.push('「難しすぎる／時間がかかる」という反応を受け、最初の一歩を小さくしました');
@@ -167,7 +176,7 @@ export function applyPreferencesToIdeas(
       if (wantsFresh && idea.direction === 'unexpected') {
         notes.push('「新鮮」という反応を受け、意外な組み合わせを前に出しました');
       }
-      if (avoidRepeat) {
+      if (rewrite && avoidRepeat) {
         summary = `${idea.summary}（既にやったことの繰り返しではなく、角度を変えた案として提案しています）`;
         notes.push('「既にやった」という反応を受け、繰り返しを避ける角度にしました');
       }
@@ -202,6 +211,7 @@ export function preferenceSummaryForApi(
     feedbackCount: profile.feedbackCount,
     summary: profile.summary,
     likedDirections: profile.likedDirections,
+    avoidedDirections: profile.avoidedDirections ?? [],
     likedLabels: profile.likedLabels,
     avoidedLabels: profile.avoidedLabels,
     preferredDifficulty: profile.preferredDifficulty,

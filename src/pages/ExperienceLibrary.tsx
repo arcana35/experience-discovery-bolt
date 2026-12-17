@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Experience } from '@/types/analysis';
 import PageHeader from '@/components/PageHeader';
+import useModalFocus from '@/hooks/useModalFocus';
 import {
   CATEGORY_OPTIONS,
   FOLLOW_UP_QUESTIONS,
@@ -11,7 +12,7 @@ import {
   experienceTitle,
   formatDate,
 } from '@/lib/experienceUtils';
-import { BookOpen, Pencil, Search, Trash2, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Pencil, Search, Trash2, X } from 'lucide-react';
 
 interface Props {
   experiences: Experience[];
@@ -19,6 +20,8 @@ interface Props {
   onEdit: (experience: Experience) => void;
   onDelete: (id: string) => boolean;
   onGoInput: () => void;
+  initialSelectedId?: string | null;
+  onInitialSelectedConsumed?: () => void;
 }
 
 type SortOrder = 'newest' | 'oldest';
@@ -36,7 +39,7 @@ export default function ExperienceLibrary(props: Props) {
   const [category, setCategory] = useState('');
   const [analysisFilter, setAnalysisFilter] = useState<AnalysisFilter>('all');
   const [sort, setSort] = useState<SortOrder>('newest');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(props.initialSelectedId ?? null);
 
   const filtered = useMemo(() => {
     const query = keyword.trim().toLowerCase();
@@ -56,16 +59,15 @@ export default function ExperienceLibrary(props: Props) {
       });
   }, [analysisFilter, category, keyword, props.analyzedIds, props.experiences, sort]);
 
+  useEffect(() => {
+    if (props.initialSelectedId) props.onInitialSelectedConsumed?.();
+    // 初回表示でだけ消費する
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const selected = props.experiences.find((experience) => experience.id === selectedId) ?? null;
   const hasFilters = Boolean(keyword || category || analysisFilter !== 'all');
-  useEffect(() => {
-    if (!selectedId) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedId(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedId]);
+  const closeDetail = useCallback(() => setSelectedId(null), []);
+  const { dialogRef, titleId, captureTrigger } = useModalFocus(selected !== null, closeDetail);
   const selectClass =
     'rounded-xl border border-white/10 bg-[#101827] px-3 py-2.5 text-sm text-slate-200 focus:border-sky-400/60 focus:outline-none';
 
@@ -127,7 +129,7 @@ export default function ExperienceLibrary(props: Props) {
               : '条件に合う経験がありません。検索や絞り込みを変えてみてください。'}
           </p>
           {props.experiences.length === 0 ? (
-            <button onClick={props.onGoInput} className="mt-4 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400">
+            <button onClick={() => props.onGoInput()} className="mt-4 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400">
               経験を記録する
             </button>
           ) : (
@@ -142,7 +144,7 @@ export default function ExperienceLibrary(props: Props) {
             const analyzed = props.analyzedIds.has(experience.id);
             return (
               <article key={experience.id} className="overflow-hidden rounded-3xl border border-white/5 bg-white/[0.03] transition hover:border-sky-300/25">
-                <button onClick={() => setSelectedId(experience.id)} className="block w-full text-left">
+                <button onClick={(event) => { captureTrigger(event.currentTarget); setSelectedId(experience.id); }} className="block w-full text-left">
                   {experience.photo ? (
                     <img src={experience.photo.dataUrl} alt="" className="h-40 w-full object-cover" />
                   ) : (
@@ -173,11 +175,14 @@ export default function ExperienceLibrary(props: Props) {
                   <button onClick={() => props.onEdit(experience)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs text-slate-300 hover:bg-white/5 hover:text-sky-200"><Pencil size={14} /> 編集</button>
                   <button
                     onClick={() => {
-                      if (window.confirm(`「${experienceTitle(experience)}」を削除しますか？戻せません。`)) props.onDelete(experience.id);
+                      if (window.confirm(`「${experienceTitle(experience)}」を削除しますか？直後なら「元に戻す」で戻せます。`)) props.onDelete(experience.id);
                     }}
                     className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs text-slate-300 hover:bg-rose-400/10 hover:text-rose-200"
                   >
                     <Trash2 size={14} /> 削除
+                  </button>
+                  <button onClick={(event) => { captureTrigger(event.currentTarget); setSelectedId(experience.id); }} className="ml-auto inline-flex items-center gap-1 rounded-lg px-3 py-2.5 text-xs font-medium text-sky-300 hover:bg-sky-400/10 hover:text-sky-200">
+                    詳細 <ArrowRight size={14} />
                   </button>
                 </div>
               </article>
@@ -187,16 +192,16 @@ export default function ExperienceLibrary(props: Props) {
       )}
 
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="経験の詳細" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedId(null); }}>
+        <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm focus:outline-none sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby={titleId} onMouseDown={(event) => { if (event.target === event.currentTarget) closeDetail(); }}>
           <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-white/10 bg-[#101827] shadow-2xl sm:rounded-3xl">
             {selected.photo && <img src={selected.photo.dataUrl} alt={selected.photo.description || '経験の写真'} className="max-h-80 w-full object-cover" />}
             <div className="p-5 sm:p-7">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs text-slate-500">{formatDate(selected.date)} ・ {experienceSourceLabel(selected)} ・ {props.analyzedIds.has(selected.id) ? '分析済み' : '未分析'}</p>
-                  <h2 className="mt-1 text-xl font-semibold leading-relaxed text-white">{experienceTitle(selected)}</h2>
+                  <h2 id={titleId} className="mt-1 text-xl font-semibold leading-relaxed text-white">{experienceTitle(selected)}</h2>
                 </div>
-                <button onClick={() => setSelectedId(null)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={18} /></button>
+                <button autoFocus onClick={closeDetail} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={18} /></button>
               </div>
 
               {experienceCategories(selected).length > 0 && (
@@ -270,12 +275,11 @@ export default function ExperienceLibrary(props: Props) {
               )}
 
               <div className="mt-7 flex flex-wrap gap-3">
-                <button onClick={() => { setSelectedId(null); props.onEdit(selected); }} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400"><Pencil size={15} /> 編集する</button>
+                <button onClick={() => { closeDetail(); props.onEdit(selected); }} className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400"><Pencil size={15} /> 編集する</button>
                 <button
                   onClick={() => {
-                    if (window.confirm(`「${experienceTitle(selected)}」を削除しますか？戻せません。`)) {
-                      props.onDelete(selected.id);
-                      setSelectedId(null);
+                    if (window.confirm(`「${experienceTitle(selected)}」を削除しますか？直後なら「元に戻す」で戻せます。`)) {
+                      if (props.onDelete(selected.id)) closeDetail();
                     }
                   }}
                   className="inline-flex items-center gap-2 rounded-xl bg-rose-400/10 px-4 py-2.5 text-sm text-rose-100 ring-1 ring-rose-300/25 hover:bg-rose-400/20"
