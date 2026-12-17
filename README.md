@@ -112,3 +112,4 @@ x²+1の推論モデルは別に増やさず、Adaption接続時は既存モデ�
 
 アイデアへのフィードバックは「最近の好み」として集計し、好みの方向・特徴ラベル・合いやすい難易度を表示します。再生成時はモック分析でも並び順、最初の一歩の小ささ、理由表示が変わります。Adaption接続時は好み要約だけをサーバー経由で渡し、性格判定には使わない指示を付けます。
 <!-- redeploy check: Adaption trained model (2026-12-17) -->
+<!-- redeploy: revert ADAPTION_MODEL to qwen4-35b-a3b (trained model not found via API) -->
