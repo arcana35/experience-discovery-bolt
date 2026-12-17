@@ -3,6 +3,7 @@ import type {
   AnalysisResult,
   Experience,
   Idea,
+  IdeaExpansion,
   IdeaFeedback,
   IdeaFeedbackReason,
   IdeaFeedbackVerdict,
@@ -21,13 +22,15 @@ import Card from '@/components/Card';
 import EvidenceLinks from '@/components/EvidenceLinks';
 import useModalFocus from '@/hooks/useModalFocus';
 import { experienceTitle } from '@/lib/experienceUtils';
-import { ArrowRight, Bookmark, Footprints, Heart, History, Lightbulb, RefreshCw, X } from 'lucide-react';
+import { expansionAsIdea } from '@/lib/ideaExpansion';
+import { ArrowRight, Bookmark, Footprints, Heart, Lightbulb, RefreshCw, Sparkles, X } from 'lucide-react';
 
 interface Props {
   experiences: Experience[];
   result: AnalysisResult | null;
   ideaStates: Record<string, IdeaState>;
   ideaFeedback: Record<string, IdeaFeedback>;
+  ideaExpansions: Record<string, IdeaExpansion>;
   preferenceProfile: IdeaPreferenceProfile;
   onSetIdeaState: (ideaId: string, state: IdeaState) => void;
   onSetIdeaFeedback: (
@@ -36,10 +39,11 @@ interface Props {
     verdict: IdeaFeedbackVerdict | null,
     reasons: IdeaFeedbackReason[],
   ) => void;
+  onExpandIdea: (idea: Idea, ideaId: string) => void;
+  onRemoveExpansion: (ideaId: string) => void;
   onRegenerate: () => void;
   regenerating: boolean;
   onGoAnalysis: () => void;
-  onGoIdeaLink: () => void;
   onSelectEvidence: (experienceId: string) => void;
 }
 
@@ -90,6 +94,74 @@ export default function IdeaDiscovery(props: Props) {
     (idea, index) => (idea.id ?? `idea-${index}`) === selectedId,
   );
   const selected = selectedIndex >= 0 ? result.ideas[selectedIndex] : null;
+
+  const renderExpansion = (idea: Idea, ideaId: string) => {
+    const expansion = props.ideaExpansions[ideaId];
+    if (!expansion) {
+      return (
+        <button
+          type="button"
+          onClick={() => props.onExpandIdea(idea, ideaId)}
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-400"
+        >
+          <Sparkles size={16} /> x²+1 で広げる
+        </button>
+      );
+    }
+    const expandedIdea = expansionAsIdea(expansion);
+    const expansionState = props.ideaStates[expansion.id];
+    const evidence = expansion.evidenceExperienceIds
+      .map((id) => props.experiences.find((experience) => experience.id === id))
+      .filter((experience): experience is Experience => Boolean(experience));
+    return (
+      <section className="mt-4 rounded-3xl border border-sky-400/25 bg-sky-400/5 p-4" aria-label="x²+1拡大版">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-xs font-semibold tracking-wide text-sky-200">x²+1</p>
+          <button type="button" onClick={() => props.onRemoveExpansion(ideaId)} className="text-[11px] text-slate-500 hover:text-slate-300">閉じる</button>
+        </div>
+        <div className="mt-3">
+          <p className="text-[11px] font-medium text-sky-300">x² 広げた案</p>
+          <h3 className="mt-1 font-semibold leading-snug text-white">{expansion.expandedTitle}</h3>
+          <p className="mt-2 text-sm leading-relaxed text-slate-300">{expansion.expandedSummary}</p>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">{expansion.expansionReason}</p>
+        </div>
+        <div className="mt-4 rounded-2xl bg-emerald-400/5 px-4 py-3 ring-1 ring-emerald-400/15">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300"><Footprints size={13} /> +1 明日の一歩</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-100">{expansion.nextStep}</p>
+        </div>
+        <div className="mt-4">
+          <EvidenceLinks
+            evidence={evidence.map((experience) => ({ id: experience.id, title: experienceTitle(experience) }))}
+            onSelect={props.onSelectEvidence}
+          />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={Boolean(expansionState?.saved)}
+            onClick={() => props.onSetIdeaState(expansion.id, { saved: !expansionState?.saved, status: expansionState?.status ?? '気になる' })}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs ring-1 transition ${expansionState?.saved ? 'bg-amber-400/20 text-amber-100 ring-amber-300/40' : 'bg-white/5 text-slate-300 ring-white/10 hover:text-white'}`}
+          >
+            <Bookmark size={14} /> {expansionState?.saved ? '保存済み' : '拡大版を保存'}
+          </button>
+          {VERDICTS.map((verdict) => {
+            const selected = props.ideaFeedback[expansion.id]?.verdict === verdict.id;
+            return (
+              <button
+                key={verdict.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => props.onSetIdeaFeedback(expandedIdea, expansion.id, selected ? null : verdict.id, props.ideaFeedback[expansion.id]?.reasons ?? [])}
+                className={`rounded-xl px-3 py-2 text-xs ring-1 transition ${selected ? 'bg-pink-400/20 text-pink-50 ring-pink-300/60' : 'bg-white/5 text-slate-300 ring-white/10 hover:text-white'}`}
+              >
+                {verdict.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
 
   const renderDetails = (idea: (typeof result.ideas)[number], index: number, detailed = false) => {
     const ideaId = idea.id ?? `idea-${index}`;
@@ -259,16 +331,15 @@ export default function IdeaDiscovery(props: Props) {
       <PageHeader
         icon={<Lightbulb size={20} />}
         title="アイデア"
-        subtitle="発見から生まれた、次の挑戦の案です。"
-        action={
-          <button
-            onClick={props.onGoIdeaLink}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 transition hover:bg-white/10"
-          >
-            <History size={15} className="text-sky-300" /> 昔のアイデアとのリンク
-          </button>
-        }
+        subtitle="発見から生まれた案を、x²+1で広げて次の一歩まで。"
       />
+      <section className="mb-5 rounded-3xl border border-sky-400/20 bg-sky-400/5 px-5 py-4" aria-label="x²+1機能">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-lg font-semibold text-white">x²+1</span>
+          <span className="text-xs text-sky-200">2026 = 45² + 1</span>
+        </p>
+        <p className="mt-1 text-sm text-slate-300">アイデアを広げて、明日できる一歩まで。</p>
+      </section>
       {props.regenerating && (
         <p className="mb-4 rounded-2xl border border-sky-400/20 bg-sky-400/5 px-4 py-3 text-sm text-sky-100" aria-live="polite">
           再生成中です。前回のアイデアを表示しています。完了すると新しいアイデアに置き換わります。
@@ -340,6 +411,7 @@ export default function IdeaDiscovery(props: Props) {
                 <h2 className="text-lg font-semibold leading-snug text-white hover:text-sky-100">{idea.title}</h2>
               </button>
               <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-300">{idea.summary}</p>
+              {renderExpansion(idea, ideaId)}
               {renderDetails(idea, index)}
               <button onClick={(event) => { captureTrigger(event.currentTarget); setSelectedId(ideaId); }} className="mt-4 inline-flex w-fit items-center gap-1 text-xs text-sky-300 hover:text-sky-200">詳細を開く <ArrowRight size={14} /></button>
             </Card>
@@ -358,6 +430,7 @@ export default function IdeaDiscovery(props: Props) {
               <button autoFocus onClick={closeDetail} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white" aria-label="詳細を閉じる"><X size={18} /></button>
             </div>
             <p className="mt-3 text-sm leading-relaxed text-slate-300">{selected.summary}</p>
+            {renderExpansion(selected, selected.id ?? `idea-${selectedIndex}`)}
             {renderDetails(selected, selectedIndex, true)}
           </div>
         </div>
