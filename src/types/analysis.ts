@@ -306,6 +306,30 @@ export interface Idea {
 }
 
 /**
+ * 目玉機能「x²+1」の結果。2026 = 45² + 1 にちなみ、
+ * x² = 元のアイデアを深める・組み合わせる・大きくする、
+ * +1 = 明日できる次の一歩、として分けて持つ。
+ * 元のアイデアとは別に保存するため、既存の分析結果形式は壊さない。
+ */
+export interface IdeaExpansion {
+  id: string;
+  sourceIdeaId: string;
+  sourceIdeaTitle: string;
+  expandedTitle: string;
+  expandedSummary: string;
+  expansionReason: string;
+  /** +1: 明日できる具体行動 */
+  nextStep: string;
+  evidenceExperienceIds: string[];
+  direction?: IdeaDirection;
+  difficulty?: Idea['difficulty'];
+  featureLabels: string[];
+  relatedDiscoveryIds: string[];
+  createdAt: string;
+  source: 'demo' | 'api';
+}
+
+/**
  * Adaption接続が有効なのにデモ分析へ戻った理由の種別。
  * 接続設定が無効で通常どおりデモ分析した場合は付けない（警告を増やさない）。
  */
