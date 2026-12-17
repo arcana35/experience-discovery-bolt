@@ -24,6 +24,24 @@ export function displayAnalysisResult(
   return null;
 }
 
+/**
+ * 分析実行ボタンの置き場所。
+ *
+ * 経験があるのに未分析の時だけ、案内カードの中へ置く。カードは
+ * 分析モード表示と「分析の手がかり」の下にあるため、ボタンが画面上部
+ * だけだと、案内を読んだ後に上へ戻って探すことになる。主要ボタンは
+ * 1画面に1つに保ち、それ以外の状態（分析中・完了・失敗・経験0件）は
+ * 従来どおり見出し横に置く。
+ */
+export type AnalysisRunActionPlacement = 'header' | 'idle-card';
+
+export function analysisRunActionPlacement(
+  status: AnalysisDisplayState['status'],
+  experienceCount: number,
+): AnalysisRunActionPlacement {
+  return status === 'idle' && experienceCount > 0 ? 'idle-card' : 'header';
+}
+
 /** 表示中の結果が、再分析中の前回結果かどうか。 */
 export function isShowingPreviousAnalysisResult(
   state: AnalysisDisplayState,
