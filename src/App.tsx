@@ -7,7 +7,6 @@ import ExperienceLibrary from '@/pages/ExperienceLibrary';
 import Analysis from '@/pages/Analysis';
 import ConnectionMap from '@/pages/ConnectionMap';
 import IdeaDiscovery from '@/pages/IdeaDiscovery';
-import IdeaLink from '@/pages/IdeaLink';
 import AdaptationComparison from '@/pages/AdaptationComparison';
 import Settings from '@/pages/Settings';
 import OfflineBanner from '@/components/OfflineBanner';
@@ -30,7 +29,6 @@ import {
 import {
   BookOpen,
   Columns2,
-  History,
   Home,
   Lightbulb,
   Menu,
@@ -64,7 +62,6 @@ const NAV: NavItem[] = [
 
 // 関係図・比較・設定は開発／管理寄りとして主導線から外し、下部へ小さく置く。
 const SECONDARY_NAV: NavItem[] = [
-  { id: 'idea-link', label: '昔のアイデアとのリンク', mobileLabel: 'リンク', icon: History },
   { id: 'map', label: 'つながりマップ', mobileLabel: 'マップ', icon: Network },
   { id: 'comparison', label: '改善比較', mobileLabel: '比較', icon: Columns2 },
   { id: 'settings', label: '設定', mobileLabel: '設定', icon: SettingsIcon },
@@ -225,7 +222,7 @@ export default function App() {
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between gap-2">
         <button onClick={() => go('home')} className="flex items-center gap-3 px-2 py-1 text-left">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-400 text-sm font-bold text-[#081225]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--nova-accent)] text-sm font-bold text-[var(--nova-bg)] shadow-[var(--nova-shadow)]">
             26
           </span>
           <span>
@@ -253,11 +250,11 @@ export default function App() {
               aria-current={selected ? 'page' : undefined}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
                 selected
-                  ? 'bg-sky-400/12 font-medium text-white ring-1 ring-sky-300/30'
-                  : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                  ? 'bg-white/[0.07] font-medium text-white shadow-[inset_2px_0_0_var(--nova-accent)]'
+                  : 'text-slate-400 hover:bg-white/[0.04] hover:text-white'
               }`}
             >
-              <item.icon size={17} className={selected ? 'text-sky-300' : 'text-slate-500'} />
+              <item.icon size={17} className={selected ? 'text-[var(--nova-accent)]' : 'text-slate-500'} />
               {item.label}
             </button>
           );
@@ -302,7 +299,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#081225] text-slate-200 antialiased">
+    <div className="min-h-screen bg-[var(--nova-bg)] text-slate-200 antialiased">
       {/* ハッシュは現在ページの保持に使うため、本文への移動では書き換えず
           focusだけを移す（再読み込みしても同じ画面へ戻れる）。 */}
       <a
@@ -316,7 +313,7 @@ export default function App() {
         本文へ移動
       </a>
       <aside
-        className={`fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-white/5 bg-[#0a1428] px-4 py-5 transition-transform duration-300 lg:block ${
+        className={`fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-[var(--nova-border)] bg-[var(--nova-surface)] px-4 py-6 transition-transform duration-300 lg:block ${
           sidebarCollapsed ? 'invisible -translate-x-full' : 'visible translate-x-0'
         }`}
         aria-hidden={sidebarCollapsed}
@@ -335,10 +332,10 @@ export default function App() {
         </button>
       )}
 
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#081225]/90 backdrop-blur-lg lg:hidden">
+      <header className="sticky top-0 z-40 border-b border-[var(--nova-border)] bg-[color:var(--nova-bg)]/90 backdrop-blur-xl lg:hidden">
         <div className="flex h-14 items-center justify-between px-4">
           <button onClick={() => go('home')} className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-400 text-xs font-bold text-[#081225]">26</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--nova-accent)] text-xs font-bold text-[var(--nova-bg)]">26</span>
             <span className="text-sm font-semibold text-white">{ALL_NAV.find((item) => item.id === page)?.label}</span>
           </button>
           <button
@@ -394,7 +391,6 @@ export default function App() {
               onGoLibrary={() => go('library')}
               onGoAnalysis={() => go('discoveries')}
               onGoIdeas={() => go('ideas')}
-              onGoIdeaLink={() => go('idea-link')}
             />
           )}
           {page === 'record' && (
@@ -457,18 +453,17 @@ export default function App() {
               result={analysisResult}
               ideaStates={data.ideaStates}
               ideaFeedback={data.ideaFeedback}
+              ideaExpansions={data.ideaExpansions}
               preferenceProfile={data.ideaPreferenceProfile}
               onSetIdeaState={data.setIdeaState}
               onSetIdeaFeedback={data.setIdeaFeedback}
+              onExpandIdea={data.expandIdea}
+              onRemoveExpansion={data.removeIdeaExpansion}
               onRegenerate={data.regenerateIdeas}
               regenerating={data.analysis.status === 'loading'}
               onGoAnalysis={() => go('discoveries')}
-              onGoIdeaLink={() => go('idea-link')}
               onSelectEvidence={openExperience}
             />
-          )}
-          {page === 'idea-link' && (
-            <IdeaLink onGoIdeas={() => go('ideas')} />
           )}
           {page === 'comparison' && (
             <AdaptationComparison comparison={data.comparison} />
@@ -494,13 +489,13 @@ export default function App() {
         </footer>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/10 bg-[#081225]/95 px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-lg lg:hidden" aria-label="スマートフォン用ナビ">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-[var(--nova-border)] bg-[color:var(--nova-bg)]/95 px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-lg lg:hidden" aria-label="スマートフォン用ナビ">
         {NAV.map((item) => (
           <button
             key={item.id}
             onClick={() => go(item.id)}
             aria-current={page === item.id ? 'page' : undefined}
-            className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] transition ${page === item.id ? 'bg-sky-400/15 text-sky-100' : 'text-slate-500'}`}
+            className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] transition ${page === item.id ? 'bg-white/[0.07] text-white' : 'text-slate-500'}`}
           >
             <item.icon size={17} />
             {item.mobileLabel}

@@ -14,6 +14,11 @@ import {
   parseAdaptionHeadingSections,
 } from '@/lib/adaptionOutputCleanup';
 import {
+  buildIdeaExpansion,
+  buildIdeaExpansionPrompt,
+  expansionAsIdea,
+} from '@/lib/ideaExpansion';
+import {
   applyPreferencesToIdeas,
   buildIdeaPreferenceProfile,
   ideaPreferenceScore,
@@ -1614,6 +1619,57 @@ function testOnlineStatus(): void {
   });
 }
 
+function testIdeaExpansion(): void {
+  const experiences: Experience[] = [
+    { id: 'exp-1', title: '俳句を詠んだ', body: '景色を短い言葉にした', categories: ['創作'], createdAt: '2026-01-01T00:00:00.000Z' },
+    { id: 'exp-2', title: 'ロゴを描いた', body: '星と軸を組み合わせた', categories: ['創作'], createdAt: '2026-01-02T00:00:00.000Z' },
+  ];
+  const idea: Idea = {
+    id: 'idea-x',
+    title: '言葉と図の記録',
+    summary: '出来事を俳句と図で残す',
+    reason: '形にする経験が共通している',
+    firstStep: '今日の出来事を1つ書く',
+    direction: 'unexpected',
+    difficulty: '難しい',
+    evidenceExperienceIds: ['exp-1', 'missing'],
+    featureLabels: ['視覚化'],
+    relatedDiscoveryIds: ['discovery-x'],
+  };
+  const discoveries = [{
+    id: 'discovery-x',
+    title: '形にする',
+    description: '言葉や図にする',
+    evidenceExperienceIds: ['exp-2'],
+  }];
+  const profile = buildIdeaPreferenceProfile({
+    old: {
+      ideaId: 'old', ideaTitle: '旧案', verdict: 'slightly-off', reasons: ['too-hard'],
+      featureLabels: [], updatedAt: '2026-01-03T00:00:00.000Z',
+    },
+  });
+
+  check('x²+1: 決定的に拡大し、根拠を実在経験だけに絞る', () => {
+    const first = buildIdeaExpansion(idea, 'idea-x', experiences, discoveries, profile, '2026-01-04T00:00:00.000Z');
+    const second = buildIdeaExpansion(idea, 'idea-x', experiences, discoveries, profile, '2026-01-04T00:00:00.000Z');
+    assert.deepEqual(first, second);
+    assert.deepEqual(first.evidenceExperienceIds, ['exp-1', 'exp-2']);
+    assert.match(first.expandedTitle, /言葉と図の記録/);
+    assert.match(first.expandedSummary, /俳句を詠んだ/);
+    assert.match(first.nextStep, /明日、10分だけ/);
+    assert.equal(first.difficulty, '普通');
+    assert.equal(expansionAsIdea(first).id, first.id);
+  });
+
+  check('x²+1: Adaption用promptは二段階でJSONだけを求める', () => {
+    const prompt = buildIdeaExpansionPrompt(idea, experiences, profile);
+    assert.match(prompt, /第1段階 x²/);
+    assert.match(prompt, /第2段階 \+1/);
+    assert.match(prompt, /JSONだけ/);
+    assert.match(prompt, /exp-1/);
+  });
+}
+
 export function runSmokeTests(): number {
   passed = 0;
   testSanitizeExperiences();
@@ -1631,5 +1687,6 @@ export function runSmokeTests(): number {
   testExperienceUndo();
   testPageHash();
   testOnlineStatus();
+  testIdeaExpansion();
   return passed;
 }

@@ -5,11 +5,13 @@ import type {
   DiscoveryFeedback,
   Experience,
   Idea,
+  IdeaExpansion,
   IdeaFeedback,
   DiscoveryFeedbackSummary,
   IdeaStatus,
 } from '@/types/analysis';
 import { buildIdeaPreferenceProfile } from '@/lib/ideaPreferences';
+import { buildIdeaExpansion } from '@/lib/ideaExpansion';
 import {
   analyzedExperienceIds as analyzedIdsOf,
   countStaleExperiences,
@@ -22,12 +24,14 @@ import {
   loadAnalysisResult,
   loadDiscoveryFeedback,
   loadExperiences,
+  loadIdeaExpansions,
   loadIdeaFeedback,
   loadIdeaStates,
   saveAnalysisResult,
   saveBackupData,
   saveDiscoveryFeedback,
   saveExperiences,
+  saveIdeaExpansions,
   saveIdeaFeedback,
   saveIdeaStates,
   type BackupData,
@@ -82,6 +86,9 @@ function useAppData() {
   const [ideaFeedback, setIdeaFeedbackState] = useState<
     Record<string, IdeaFeedback>
   >(() => loadIdeaFeedback());
+  const [ideaExpansions, setIdeaExpansions] = useState<
+    Record<string, IdeaExpansion>
+  >(() => loadIdeaExpansions());
   const ideaPreferenceProfile = useMemo(
     () => buildIdeaPreferenceProfile(ideaFeedback),
     [ideaFeedback],
@@ -343,6 +350,33 @@ function useAppData() {
   /** 好みを反映してアイデアを再生成する（分析の再実行） */
   const regenerateIdeas = () => runAnalysis();
 
+  /**
+   * x²+1: アイデアを拡大し、明日できる次の一歩まで作る。
+   * demoでは決定的に生成し、元アイデアとは別に保存する。
+   */
+  const expandIdea = (idea: Idea, ideaId: string): IdeaExpansion => {
+    const expansion = buildIdeaExpansion(
+      idea,
+      ideaId,
+      experiences,
+      displayResult?.discoveries ?? [],
+      ideaPreferenceProfile,
+    );
+    const next = { ...ideaExpansions, [ideaId]: expansion };
+    setIdeaExpansions(next);
+    if (!saveIdeaExpansions(next)) {
+      setStorageError('x²+1拡大版をブラウザへ保存できませんでした。画面を閉じると消える場合があります。');
+    }
+    return expansion;
+  };
+
+  const removeIdeaExpansion = (ideaId: string) => {
+    const next = { ...ideaExpansions };
+    delete next[ideaId];
+    setIdeaExpansions(next);
+    saveIdeaExpansions(next);
+  };
+
   const exportData = (): BackupData & { exportedAt: string } => ({
     exportedAt: new Date().toISOString(),
     experiences,
@@ -350,6 +384,7 @@ function useAppData() {
     discoveryFeedback,
     ideaStates,
     ideaFeedback,
+    ideaExpansions,
   });
 
   /**
@@ -365,6 +400,7 @@ function useAppData() {
       discoveryFeedback,
       ideaStates,
       ideaFeedback,
+      ideaExpansions,
     };
     if (!saveBackupData(data, previous)) {
       setStorageError(
@@ -386,6 +422,7 @@ function useAppData() {
     setDiscoveryFeedback(data.discoveryFeedback);
     setIdeaStates(data.ideaStates);
     setIdeaFeedbackState(data.ideaFeedback);
+    setIdeaExpansions(data.ideaExpansions);
     setStorageError('');
     return true;
   };
@@ -404,6 +441,7 @@ function useAppData() {
     setDiscoveryFeedback({});
     setIdeaStates({});
     setIdeaFeedbackState({});
+    setIdeaExpansions({});
     setStorageError('');
   };
 
@@ -416,6 +454,7 @@ function useAppData() {
     discoveryFeedback,
     ideaStates,
     ideaFeedback,
+    ideaExpansions,
     ideaPreferenceProfile,
     analyzedExperienceIds,
     staleExperienceCount,
@@ -434,6 +473,8 @@ function useAppData() {
     setIdeaState,
     setIdeaStatus,
     setIdeaFeedback,
+    expandIdea,
+    removeIdeaExpansion,
     regenerateIdeas,
     exportData,
     importData,
