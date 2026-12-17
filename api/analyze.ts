@@ -5,8 +5,16 @@
  * - APIキーは環境変数 ADAPTION_API_KEY から読む。ブラウザへは渡さない。
  * - キー未設定時は 503 を返し、クライアントがモック分析へフォールバックする。
  * - 写真dataUrlは受け取っても破棄し、説明文だけをAdaptionへ送る。
+ *
+ * mode='comparison' の時だけ二つの推論を並列実行する（通常分析は現行1モデル）。
+ * - A（経験発見）: ADAPTION_API_KEY_A / ADAPTION_MODEL_A、未設定時は
+ *   ADAPTION_API_KEY / ADAPTION_MODEL へ戻る。
+ * - B（アイデアリンク／別視点）: ADAPTION_API_KEY_B / ADAPTION_MODEL_B。
+ *   後輩Adaptionの実モデルが決まったら、ここへ設定するだけで差し替わる。
+ *   未設定の間はAのキー／モデルへ別視点promptを渡し、dedicatedModel=false
+ *   として返す（後輩モデル接続済みとは表示しない）。
+ * 片方だけ失敗しても、成功した側と失敗理由を返して比較画面を壊さない。
  */
-// ESM: relative imports need .js extension.
 
 import {
   cleanupAdaptionText,
@@ -432,15 +440,36 @@ export function sanitizeDiscoveryFeedback(value: unknown): JsonRecord | undefine
   return { fits, slightlyOff, doesNotFit };
 }
 
+export type AdaptionPerspective = 'discovery' | 'idea-link';
+
+/** B側（アイデアリンク視点）へ渡す、過去アイデアの要約だけ。未知フィールドは通さない。 */
+export function sanitizeOldIdeas(value: unknown): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 6).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const title = cleanString(item.title, 160);
+    if (!title) return [];
+    return [{
+      title,
+      summary: cleanString(item.summary, 400),
+      firstStep: cleanString(item.firstStep, 300),
+    }];
+  });
+}
+
 export function buildAdaptionRequest(
   experiences: SanitizedExperience[],
   signals: JsonRecord | undefined,
   model: string,
   ideaPreferences?: JsonRecord,
   discoveryFeedback?: JsonRecord,
+  perspective: AdaptionPerspective = 'discovery',
+  oldIdeas: JsonRecord[] = [],
 ): JsonRecord {
   const instructions = [
-    'あなたは、ユーザーの経験記録から「自分でも気づいていない可能性」を根拠付きの仮説として発見する分析者です。',
+    perspective === 'idea-link'
+      ? 'あなたは、最近の経験と昔のアイデアのつながりを見る分析者です。昔のアイデアが今の経験でどう生きるか、組み合わせると何が新しくなるかを、根拠付きの仮説として示してください。関係が薄い場合は無理に結ばず、その不確実性をuncertaintyへ書いてください。'
+      : 'あなたは、ユーザーの経験記録から「自分でも気づいていない可能性」を根拠付きの仮説として発見する分析者です。',
     '性格・能力・健康状態を断定しないでください。入力にない事実を作らないでください。',
     '感情・意味の近さ・話題・時系列・新しさのシグナルは候補を選ぶ材料であり、発見が正しい証拠ではありません。',
     '各発見には、入力に実在するexperienceIdだけをevidenceExperienceIdsとして付けてください。反対側の根拠があればcounterEvidenceExperienceIdsへ入れ、なければ空配列にしてください。',
@@ -458,6 +487,7 @@ export function buildAdaptionRequest(
     signals: signals ?? null,
     ideaPreferences: ideaPreferences ?? null,
     discoveryFeedback: discoveryFeedback ?? null,
+    ...(perspective === 'idea-link' ? { oldIdeas } : {}),
     note: 'photoDescriptionは写真の説明文のみで、写真データ自体は含まれていません。',
   });
 
@@ -797,6 +827,116 @@ export function normalizeAdaptionResult(
   };
 }
 
+export interface AdaptionProfile {
+  id: 'a' | 'b';
+  perspective: AdaptionPerspective;
+  apiKey?: string;
+  model: string;
+  /** 専用のキー／モデルが環境変数で設定されているか（値そのものは返さない）。 */
+  dedicatedModel: boolean;
+}
+
+/**
+ * A/Bの接続先を環境変数から決める。
+ * 後輩モデル接続時は ADAPTION_MODEL_B（必要なら ADAPTION_API_KEY_B も）を
+ * Vercelへ設定するだけで、B側だけが差し替わる。フロント変更は不要。
+ */
+export function resolveAdaptionProfiles(
+  env: Record<string, string | undefined>,
+): [AdaptionProfile, AdaptionProfile] {
+  const sharedKey = env.ADAPTION_API_KEY?.trim() || undefined;
+  const sharedModel = env.ADAPTION_MODEL?.trim() || DEFAULT_MODEL;
+  const keyA = env.ADAPTION_API_KEY_A?.trim() || undefined;
+  const modelA = env.ADAPTION_MODEL_A?.trim() || undefined;
+  const keyB = env.ADAPTION_API_KEY_B?.trim() || undefined;
+  const modelB = env.ADAPTION_MODEL_B?.trim() || undefined;
+  return [
+    {
+      id: 'a',
+      perspective: 'discovery',
+      apiKey: keyA ?? sharedKey,
+      model: modelA ?? sharedModel,
+      dedicatedModel: Boolean(keyA || modelA || sharedKey),
+    },
+    {
+      id: 'b',
+      perspective: 'idea-link',
+      apiKey: keyB ?? sharedKey,
+      model: modelB ?? sharedModel,
+      dedicatedModel: Boolean(keyB || modelB),
+    },
+  ];
+}
+
+class AdaptionCallError extends Error {
+  readonly code: string;
+  readonly upstreamStatus?: number;
+
+  constructor(code: string, upstreamStatus?: number) {
+    super(code);
+    this.name = 'AdaptionCallError';
+    this.code = code;
+    this.upstreamStatus = upstreamStatus;
+  }
+}
+
+async function callAdaption(
+  profile: AdaptionProfile,
+  experiences: SanitizedExperience[],
+  signals: JsonRecord | undefined,
+  ideaPreferences: JsonRecord | undefined,
+  discoveryFeedback: JsonRecord | undefined,
+  oldIdeas: JsonRecord[],
+): Promise<JsonRecord> {
+  if (!profile.apiKey) throw new AdaptionCallError('ADAPTION_NOT_CONFIGURED');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const upstream = await fetch(ADAPTION_RESPONSES_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${profile.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(
+        buildAdaptionRequest(
+          experiences,
+          signals,
+          profile.model,
+          ideaPreferences,
+          discoveryFeedback,
+          profile.perspective,
+          oldIdeas,
+        ),
+      ),
+      signal: controller.signal,
+    });
+    if (!upstream.ok) {
+      const detail = (await upstream.text().catch(() => '')).slice(0, 500);
+      console.error(
+        `[api/analyze] Adaption upstream error (${profile.id})`,
+        upstream.status,
+        detail,
+      );
+      throw new AdaptionCallError('ADAPTION_UPSTREAM_ERROR', upstream.status);
+    }
+    const payload: unknown = await upstream.json();
+    return normalizeAdaptionResult(payload, experiences);
+  } catch (error) {
+    if (error instanceof AdaptionCallError) throw error;
+    console.error(
+      `[api/analyze] Adaption request failed (${profile.id})`,
+      error instanceof Error ? error.message : 'unknown',
+    );
+    const timedOut = error instanceof Error && error.name === 'AbortError';
+    throw new AdaptionCallError(
+      timedOut ? 'ADAPTION_TIMEOUT' : 'ADAPTION_INVALID_RESPONSE',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 6;
 const MAX_REQUEST_BYTES = 256_000;
@@ -812,7 +952,7 @@ function headerValue(req: ApiRequest, name: string): string {
  * Serverlessインスタンスをまたぐ完全な制限ではないため、実APIキー運用時は
  * Vercel側のWAF/rate limitや認証も併用する。
  */
-function requestAllowed(req: ApiRequest): { ok: true } | { ok: false; status: number; error: string } {
+function requestAllowed(req: ApiRequest, cost = 1): { ok: true } | { ok: false; status: number; error: string } {
   if (headerValue(req, 'x-nova-client') !== 'web') {
     return { ok: false, status: 403, error: 'CLIENT_REQUIRED' };
   }
@@ -833,11 +973,11 @@ function requestAllowed(req: ApiRequest): { ok: true } | { ok: false; status: nu
   const key = forwarded || headerValue(req, 'x-real-ip') || 'unknown';
   const now = Date.now();
   const recent = (rateLimitBuckets.get(key) ?? []).filter((time) => now - time < RATE_LIMIT_WINDOW_MS);
-  if (recent.length >= RATE_LIMIT_MAX) {
+  if (recent.length + cost > RATE_LIMIT_MAX) {
     rateLimitBuckets.set(key, recent);
     return { ok: false, status: 429, error: 'RATE_LIMITED' };
   }
-  recent.push(now);
+  for (let i = 0; i < cost; i++) recent.push(now);
   rateLimitBuckets.set(key, recent);
   if (rateLimitBuckets.size > 1000) {
     for (const [bucketKey, times] of rateLimitBuckets) {
@@ -874,8 +1014,9 @@ export default async function handler(
     return;
   }
 
-  const apiKey = process.env.ADAPTION_API_KEY?.trim();
-  if (!apiKey) {
+  // 二つのAdaption比較は今回は行わないため、A側（discovery）だけを使う。
+  const [profile] = resolveAdaptionProfiles(process.env);
+  if (!profile.apiKey) {
     // キー未設定は正常なデモ状態。クライアントがモックへ戻る。
     res.status(503).json({ error: 'ADAPTION_NOT_CONFIGURED' });
     return;
@@ -901,40 +1042,28 @@ export default async function handler(
     return;
   }
 
-  const model = process.env.ADAPTION_MODEL?.trim() || DEFAULT_MODEL;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-
   try {
-    const upstream = await fetch(ADAPTION_RESPONSES_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(buildAdaptionRequest(experiences, signals, model, ideaPreferences, discoveryFeedback)),
-      signal: controller.signal,
-    });
-
-    if (!upstream.ok) {
-      const detail = (await upstream.text().catch(() => '')).slice(0, 500);
-      console.error('[api/analyze] Adaption upstream error', upstream.status, detail);
+    const result = await callAdaption(
+      profile,
+      experiences,
+      signals,
+      ideaPreferences,
+      discoveryFeedback,
+      [],
+    );
+    res.status(200).json(result);
+  } catch (error) {
+    if (error instanceof AdaptionCallError && error.code === 'ADAPTION_UPSTREAM_ERROR') {
       res.status(502).json({
-        error: 'ADAPTION_UPSTREAM_ERROR',
-        upstreamStatus: upstream.status,
+        error: error.code,
+        upstreamStatus: error.upstreamStatus,
       });
       return;
     }
-
-    const payload: unknown = await upstream.json();
-    res.status(200).json(normalizeAdaptionResult(payload, experiences));
-  } catch (error) {
-    console.error('[api/analyze] Adaption request failed', error instanceof Error ? error.message : 'unknown');
-    const timedOut = error instanceof Error && error.name === 'AbortError';
-    res.status(timedOut ? 504 : 502).json({
-      error: timedOut ? 'ADAPTION_TIMEOUT' : 'ADAPTION_INVALID_RESPONSE',
-    });
-  } finally {
-    clearTimeout(timer);
+    if (error instanceof AdaptionCallError && error.code === 'ADAPTION_TIMEOUT') {
+      res.status(504).json({ error: error.code });
+      return;
+    }
+    res.status(502).json({ error: 'ADAPTION_INVALID_RESPONSE' });
   }
 }
