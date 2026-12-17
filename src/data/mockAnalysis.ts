@@ -28,13 +28,12 @@ function matching(experiences: Experience[], pattern: RegExp): Experience[] {
 }
 
 function ids(experiences: Experience[], limit = 3): string[] {
-  return experiences.slice(0, limit).map((experience) => experience.id);
+  return [...new Set(experiences.map((experience) => experience.id))].slice(0, limit);
 }
 
 function confidence(evidenceCount: number): Discovery['confidence'] {
-  if (evidenceCount >= 3) return '中';
-  if (evidenceCount === 2) return '中';
-  return '低';
+  // デモ分析の言葉一致だけで「高」は付けない。2件以下は弱い仮説として扱う。
+  return evidenceCount >= 3 ? '中' : '低';
 }
 
 export function buildMockAnalysis(
@@ -144,7 +143,6 @@ export function buildMockAnalysis(
         '一人で取り組んだ経験と、人と関わった経験の両方があります。どちらか一方ではなく、切り替えながら可能性を広げている仮説です。',
       reason: '単独の経験と共同の経験が別々に記録されていることを根拠にしました。',
       evidenceExperienceIds: ids([...soloEvidence, ...groupEvidence], 4),
-      counterEvidenceExperienceIds: ids(groupEvidence, 2),
       confidence: '中',
       discoveredAt: analyzedAt,
     });
@@ -156,7 +154,9 @@ export function buildMockAnalysis(
         '矛盾に見える二つの傾向が記録されています。どちらが本当か決めるのではなく、場面ごとの使い分けとして眺める材料です。',
       reason: '単独と共同、両方の経験を根拠と反対側の根拠として示しました。',
       evidenceExperienceIds: ids(soloEvidence),
-      counterEvidenceExperienceIds: ids(groupEvidence),
+      counterEvidenceExperienceIds: ids(
+        groupEvidence.filter((experience) => !soloEvidence.some((solo) => solo.id === experience.id)),
+      ),
       confidence: '中',
       discoveredAt: analyzedAt,
     });
@@ -183,7 +183,10 @@ export function buildMockAnalysis(
     /相談|友達|友人|協力|読書会|意見/,
   );
   const exploreEvidence = matching(experiences, /旅|写真|新しい|挑戦|学/);
-  const relatedIds = discoveries.map((discovery) => discovery.id!).filter(Boolean);
+  const relatedFor = (...wanted: string[]) =>
+    discoveries
+      .filter((discovery) => discovery.id && wanted.includes(discovery.id))
+      .map((discovery) => discovery.id as string);
 
   const ideas: Idea[] = [
     {
@@ -197,7 +200,7 @@ export function buildMockAnalysis(
       difficulty: '易しい',
       evidenceExperienceIds: ids(makeEvidence.length ? makeEvidence : [first]),
       featureLabels: ['小さく始める', '反応を見て直す'],
-      relatedDiscoveryIds: relatedIds,
+      relatedDiscoveryIds: relatedFor('d-interest', 'd-behavior'),
     },
     {
       id: 'idea-exploratory',
@@ -210,7 +213,7 @@ export function buildMockAnalysis(
       difficulty: '普通',
       evidenceExperienceIds: ids(peopleEvidence.length ? peopleEvidence : [first]),
       featureLabels: ['対話', '場づくり'],
-      relatedDiscoveryIds: relatedIds,
+      relatedDiscoveryIds: relatedFor('d-motivation', 'd-hidden'),
     },
     {
       id: 'idea-unexpected',
@@ -223,20 +226,38 @@ export function buildMockAnalysis(
       difficulty: '普通',
       evidenceExperienceIds: ids(exploreEvidence.length ? exploreEvidence : [first]),
       featureLabels: ['視点の切り替え', '意外な組み合わせ'],
-      relatedDiscoveryIds: relatedIds,
+      relatedDiscoveryIds: relatedFor('d-contradiction', 'd-growth', 'd-hidden'),
     },
   ];
 
-  // 前回「当てはまる」とされた仮説を前へ、「当てはまらない」を後ろへ回す。
+  // 前回「当てはまる」を前へ、「当てはまらない」は弱い仮説として後ろへ回す。
   const feedbackRank = (discovery: Discovery) => {
     if (!discoveryFeedback) return 1;
     if (discoveryFeedback.fits.includes(discovery.title)) return 0;
-    if (discoveryFeedback.doesNotFit.includes(discovery.title)) return 2;
+    if (discoveryFeedback.doesNotFit.includes(discovery.title)) return 3;
+    if (discoveryFeedback.slightlyOff.includes(discovery.title)) return 2;
     return 1;
   };
-  const orderedDiscoveries = [...discoveries].sort(
-    (a, b) => feedbackRank(a) - feedbackRank(b),
-  );
+  const orderedDiscoveries = discoveries
+    .map((discovery) => {
+      if (discoveryFeedback?.doesNotFit.includes(discovery.title)) {
+        return {
+          ...discovery,
+          confidence: '低' as const,
+          uncertainty:
+            '前回「当てはまらない」と反応された仮説です。新しい根拠が増えるまでは弱く扱います。',
+        };
+      }
+      if (discoveryFeedback?.slightlyOff.includes(discovery.title)) {
+        return {
+          ...discovery,
+          uncertainty:
+            '前回「少し違う」と反応された仮説です。合っている部分と違う部分を分けて見てください。',
+        };
+      }
+      return discovery;
+    })
+    .sort((a, b) => feedbackRank(a) - feedbackRank(b));
 
   return {
     discoveries: attachSignalsToDiscoveries(orderedDiscoveries, experiences, signals),
