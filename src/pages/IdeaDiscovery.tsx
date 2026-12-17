@@ -21,7 +21,7 @@ import Card from '@/components/Card';
 import EvidenceLinks from '@/components/EvidenceLinks';
 import useModalFocus from '@/hooks/useModalFocus';
 import { experienceTitle } from '@/lib/experienceUtils';
-import { ArrowRight, Bookmark, Footprints, Heart, Lightbulb, RefreshCw, X } from 'lucide-react';
+import { ArrowRight, Bookmark, Footprints, Heart, History, Lightbulb, RefreshCw, X } from 'lucide-react';
 
 interface Props {
   experiences: Experience[];
@@ -39,6 +39,7 @@ interface Props {
   onRegenerate: () => void;
   regenerating: boolean;
   onGoAnalysis: () => void;
+  onGoIdeaLink: () => void;
   onSelectEvidence: (experienceId: string) => void;
 }
 
@@ -259,6 +260,14 @@ export default function IdeaDiscovery(props: Props) {
         icon={<Lightbulb size={20} />}
         title="アイデア"
         subtitle="発見から生まれた、次の挑戦の案です。"
+        action={
+          <button
+            onClick={props.onGoIdeaLink}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 transition hover:bg-white/10"
+          >
+            <History size={15} className="text-sky-300" /> 昔のアイデアとのリンク
+          </button>
+        }
       />
       {props.regenerating && (
         <p className="mb-4 rounded-2xl border border-sky-400/20 bg-sky-400/5 px-4 py-3 text-sm text-sky-100" aria-live="polite">

@@ -9,7 +9,7 @@ import {
   loadInputDrafts,
   saveInputDraft,
 } from '@/services/experienceStorage';
-import { ArrowRight, Lightbulb, Save, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, History, Lightbulb, Save, Search, Sparkles } from 'lucide-react';
 
 interface DashboardProps {
   experiences: Experience[];
@@ -25,6 +25,7 @@ interface DashboardProps {
   onGoLibrary: () => void;
   onGoAnalysis: () => void;
   onGoIdeas: () => void;
+  onGoIdeaLink: () => void;
 }
 
 export default function Dashboard(props: DashboardProps) {
@@ -198,6 +199,21 @@ export default function Dashboard(props: DashboardProps) {
         </article>
 
         <div className="grid gap-5">
+          <button
+            onClick={props.onGoIdeaLink}
+            className="group rounded-3xl border border-sky-300/25 bg-gradient-to-br from-sky-400/10 to-cyan-400/5 p-5 text-left transition hover:border-sky-300/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60"
+          >
+            <h2 className="flex items-center gap-2 text-sm font-medium text-white">
+              <History size={15} className="text-sky-300" /> 昔のアイデアとのリンク
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              選んだ体験から新しいアイデアを作り、昔のアイデア（I1〜I3）とのつながりを線と理由ラベルで確かめられます。
+            </p>
+            <span className="mt-3 inline-flex items-center gap-1 text-xs text-sky-200 group-hover:text-sky-100">
+              リンクを試す <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />
+            </span>
+          </button>
+
           <article className="rounded-3xl border border-white/5 bg-white/[0.03] p-5">
             <h2 className="flex items-center gap-2 text-sm font-medium text-white">
               <Search size={15} className="text-cyan-300" /> 発見

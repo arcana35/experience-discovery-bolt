@@ -15,6 +15,7 @@ export type PageId =
   | 'map'
   | 'space'
   | 'ideas'
+  | 'idea-link'
   | 'comparison'
   | 'settings';
 
@@ -26,6 +27,7 @@ export const PAGE_IDS: readonly PageId[] = [
   'map',
   'space',
   'ideas',
+  'idea-link',
   'comparison',
   'settings',
 ];
