@@ -4,6 +4,7 @@ import {
   YES_NO_QUESTIONS,
   experienceCategories,
 } from '@/lib/experienceUtils';
+import { createInactivityWatchdog } from '@/lib/inactivityWatchdog';
 
 /**
  * Embedding取得サービス。
@@ -17,6 +18,13 @@ import {
 export const EMBEDDING_MODEL =
   'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
 export const EMBEDDING_MODEL_APPROXIMATE_SIZE = '約135MB';
+
+/**
+ * Workerから進捗がこの時間途絶えたら、モデル取得が止まったものとして
+ * 失敗扱いにし、軽量判定へのフォールバックへ進める。進捗が出続ける
+ * 大きな取得は止めない。
+ */
+export const EMBEDDING_INACTIVITY_TIMEOUT_MS = 60_000;
 
 export interface EmbeddingProgress {
   stage: 'cache' | 'model' | 'embedding';
@@ -253,7 +261,19 @@ async function embedTextsInWorker(
 
   return new Promise((resolve, reject) => {
     let settled = false;
+    const watchdog = createInactivityWatchdog({
+      timeoutMs: EMBEDDING_INACTIVITY_TIMEOUT_MS,
+      onTimeout: () =>
+        finish(() =>
+          reject(
+            new Error(
+              `Embeddingモデルの準備が${EMBEDDING_INACTIVITY_TIMEOUT_MS / 1000}秒以上進まなかったため、軽量判定へ切り替えました。`,
+            ),
+          ),
+        ),
+    });
     const cleanup = () => {
+      watchdog.stop();
       worker.terminate();
       options.signal?.removeEventListener('abort', handleAbort);
     };
@@ -278,6 +298,7 @@ async function embedTextsInWorker(
     worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
       const message = event.data;
       if (message.requestId !== requestId) return;
+      watchdog.poke();
       if (message.type === 'progress') {
         const progress = message.progress;
         options.onProgress?.({
