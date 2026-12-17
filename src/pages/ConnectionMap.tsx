@@ -10,9 +10,14 @@ interface Props {
   mode: 'map' | 'space';
   experiences: Experience[];
   result: AnalysisResult | null;
+  /** 表示中の分析結果へまだ反映されていない追加・編集・削除の件数。 */
+  staleExperienceCount: number;
+  showingPreviousResult: boolean;
   onGoAnalysis: () => void;
   onGoMap: () => void;
   onGoSpace: () => void;
+  /** 選んだ経験の全文・写真・回答（経験一覧の詳細）を開く。 */
+  onOpenExperience: (experienceId: string) => void;
 }
 
 type NodeKind = 'experience' | 'discovery' | 'idea';
@@ -80,9 +85,13 @@ interface ScatterLayoutPoint {
 
 const SCATTER_FONT = 2.05;
 
+// 同時に出す名前の上限。100件では重なり判定だけだと9割近くに名前が出て読めず、
+// 配置計算も重くなる。周りに余裕のある点からこの件数まで出し、残りは
+// ホバー・選択時に最前面へ1つだけ出す（点自体は全件表示する）。
+const MAX_SCATTER_LABELS = 40;
+
 function layoutScatter(
   points: Array<{ experienceId: string; x: number; y: number; title: string }>,
-  priorityId: string | null,
 ): ScatterLayoutPoint[] {
   // 元座標（viewBox 160x100）。重なった点だけ、元位置へ引き戻しながら少し離す。
   const placed = points.map((point, index) => {
@@ -131,7 +140,9 @@ function layoutScatter(
     }
   }
 
-  // ラベル配置: 優先点（選択・ホバー）と、周りに余裕のある点から置く
+  // ラベル配置: 周りに余裕のある点から置く。ホバー・選択中の点はここでは
+  // 優先しない（触れるたびに全体を再計算しないため）。その名前は描画側で
+  // 最前面に重ねて出す。
   const nearestDist = (index: number) =>
     Math.min(
       ...placed
@@ -141,11 +152,7 @@ function layoutScatter(
     );
   const order = placed
     .map((point, index) => ({ point, index, nearest: nearestDist(index) }))
-    .sort((a, b) => {
-      const aPriority = a.point.experienceId === priorityId ? 1 : 0;
-      const bPriority = b.point.experienceId === priorityId ? 1 : 0;
-      return bPriority - aPriority || b.nearest - a.nearest;
-    });
+    .sort((a, b) => b.nearest - a.nearest);
 
   const candidates: Array<{ dx: number; dy: number; anchor: ScatterLayoutPoint['anchor'] }> = [
     { dx: 0, dy: -3.4, anchor: 'middle' },
@@ -164,6 +171,20 @@ function layoutScatter(
   const result = new Map<string, ScatterLayoutPoint>();
   for (const { point } of order) {
     const label = point.title.length > 12 ? `${point.title.slice(0, 12)}…` : point.title;
+    if (placedRects.length >= MAX_SCATTER_LABELS) {
+      // 上限に達したら候補位置の採点自体を省く。名前はホバー・選択時に出す。
+      result.set(point.experienceId, {
+        experienceId: point.experienceId,
+        cx: point.cx,
+        cy: point.cy,
+        label,
+        labelX: point.cx,
+        labelY: point.cy,
+        anchor: 'middle',
+        showLabel: false,
+      });
+      continue;
+    }
     const w = estimateLabelWidth(label, SCATTER_FONT);
     const h = SCATTER_FONT * 1.25;
     let best: { rect: Rect; x: number; y: number; anchor: ScatterLayoutPoint['anchor']; score: number } | null = null;
@@ -190,8 +211,8 @@ function layoutScatter(
     });
     const chosen = best as unknown as { rect: Rect; x: number; y: number; anchor: ScatterLayoutPoint['anchor']; score: number };
     const overlap = placedRects.reduce((sum, other) => sum + rectOverlapArea(chosen.rect, other), 0);
-    // どう置いても大きく重なるラベルは省略する（選択・ホバー時は必ず出す）
-    const showLabel = point.experienceId === priorityId || overlap < w * h * 0.22;
+    // どう置いても大きく重なるラベルは省略する（選択・ホバー時は描画側で出す）
+    const showLabel = overlap < w * h * 0.22;
     if (showLabel) placedRects.push(chosen.rect);
     result.set(point.experienceId, {
       experienceId: point.experienceId,
@@ -270,7 +291,19 @@ export default function ConnectionMap(props: Props) {
   const [hoveredPointId, setHoveredPointId] = useState<string | null>(null);
 
   const rawNodes = useMemo<MapNode[]>(() => {
-    const experienceNodes = props.experiences.slice(0, 10).map((experience, index, all) => {
+    const evidenceCounts = new Map<string, number>();
+    [...(props.result?.discoveries ?? []), ...(props.result?.ideas ?? [])].forEach((item) => {
+      (item.evidenceExperienceIds ?? []).forEach((id) => {
+        evidenceCounts.set(id, (evidenceCounts.get(id) ?? 0) + 1);
+      });
+    });
+    const visibleExperiences = [...props.experiences]
+      .sort((a, b) =>
+        (evidenceCounts.get(b.id) ?? 0) - (evidenceCounts.get(a.id) ?? 0) ||
+        b.createdAt.localeCompare(a.createdAt),
+      )
+      .slice(0, 10);
+    const experienceNodes = visibleExperiences.map((experience, index, all) => {
       const angle = (index / Math.max(all.length, 1)) * Math.PI * 2 - Math.PI / 2;
       return {
         id: `experience:${experience.id}`,
@@ -403,6 +436,9 @@ export default function ConnectionMap(props: Props) {
         .filter((item): item is { id: string; title: string; similarity: number } => Boolean(item))
     : [];
 
+  // 配置は経験・分析結果が変わったときだけ計算する。ホバー・選択では
+  // 再計算せず、下の activeLabel を重ねて出すだけにする（100件で
+  // 1回約24msかかる計算が、点に触れるたび走るのを避ける）。
   const scatterLayout = useMemo(
     () =>
       layoutScatter(
@@ -412,14 +448,15 @@ export default function ConnectionMap(props: Props) {
             ? [{ experienceId: point.experienceId, x: point.x, y: point.y, title: experienceTitle(experience) }]
             : [];
         }),
-        hoveredPointId ?? selectedPointId,
       ),
-    [projection, props.experiences, hoveredPointId, selectedPointId],
+    [projection, props.experiences],
   );
   const scatterById = useMemo(
     () => new Map(scatterLayout.map((point) => [point.experienceId, point])),
     [scatterLayout],
   );
+  const activePointId = hoveredPointId ?? selectedPointId;
+  const activeLayout = activePointId ? scatterById.get(activePointId) ?? null : null;
 
   return (
     <div>
@@ -432,7 +469,10 @@ export default function ConnectionMap(props: Props) {
           {view === 'space' ? '近い点ほど、意味が近い経験です。' : '経験・発見・アイデアの関係図です。'}
         </p>
         {view === 'map' && props.experiences.length > 10 && (
-          <span className="text-[11px] text-amber-200/80">経験は先頭10件だけ表示中（全{props.experiences.length}件）</span>
+          <span className="text-[11px] text-amber-200/80">根拠に使われた経験を優先して10件表示中（全{props.experiences.length}件）</span>
+        )}
+        {view === 'space' && projection.length > MAX_SCATTER_LABELS && (
+          <span className="text-[11px] text-slate-500">点は全{projection.length}件、名前は読みやすさのため最大{MAX_SCATTER_LABELS}件まで表示中（点に触れると名前が出ます）</span>
         )}
         {view === 'map' && (
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
@@ -441,9 +481,25 @@ export default function ConnectionMap(props: Props) {
             <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-300" /> アイデア</span>
           </div>
         )}
+        {/* 大きな表示を圧迫しないよう、未反映の注意はヘッダー内の小さな表示に留める。
+            再分析中は下の「前回表示」案内があるため重ねない。 */}
+        {props.result && !props.showingPreviousResult && props.staleExperienceCount > 0 && (
+          <span
+            className="inline-flex items-center gap-2 rounded-full border border-amber-400/25 bg-amber-400/5 px-2.5 py-1 text-[11px] text-amber-100"
+            aria-live="polite"
+          >
+            未反映の変更 {props.staleExperienceCount}件
+            <button
+              onClick={() => props.onGoAnalysis()}
+              className="font-medium text-amber-200 underline decoration-amber-300/40 underline-offset-2 hover:text-white"
+            >
+              発見で再分析
+            </button>
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-3">
           <button
-            onClick={view === 'space' ? props.onGoMap : props.onGoSpace}
+            onClick={() => (view === 'space' ? props.onGoMap() : props.onGoSpace())}
             className="text-xs text-sky-300 hover:text-sky-200"
           >
             {view === 'space' ? 'つながりマップへ' : '意味空間へ'}
@@ -459,6 +515,12 @@ export default function ConnectionMap(props: Props) {
         </div>
       </div>
 
+      {props.showingPreviousResult && (
+        <p className="mb-3 rounded-2xl border border-sky-400/20 bg-sky-400/5 px-4 py-3 text-sm text-sky-100" aria-live="polite">
+          再分析中です。前回の{view === 'space' ? '配置' : '関係'}を表示しています。完了すると新しい結果に置き換わります。
+        </p>
+      )}
+
       {view === 'space' ? (
         <section aria-label="意味空間">
           {projection.length === 0 ? (
@@ -471,14 +533,14 @@ export default function ConnectionMap(props: Props) {
                     ? 'Embeddingを使えなかったため表示できません。分析を再実行してください。'
                     : `経験が${props.experiences.length}件あります。分析を実行すると、ここに配置が現れます。`}
               </p>
-              <button onClick={props.onGoAnalysis} className="mt-4 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400">
+              <button onClick={() => props.onGoAnalysis()} className="mt-4 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-sky-400">
                 発見で分析する
               </button>
             </div>
           ) : (
             <>
-              <div className="relative h-[calc(100dvh-230px)] min-h-[420px] overflow-hidden rounded-2xl border border-white/5 bg-[#0a1428] sm:min-h-[520px]">
-                <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid meet" className="block h-full w-full" role="img" aria-label="経験ベクトルの散布図">
+              <div className="relative h-[calc(100dvh-230px)] min-h-[420px] overflow-x-auto overflow-y-hidden rounded-2xl border border-white/5 bg-[#0a1428] sm:min-h-[520px]">
+                <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid meet" className="block h-full min-w-[720px] sm:min-w-0 sm:w-full" role="img" aria-label="経験ベクトルの散布図。スマートフォンでは横にスクロールできます">
                   <g transform={`translate(80 50) scale(${zoom}) translate(-80 -50)`}>
                   {[32, 64, 96, 128].map((value) => (
                     <line key={`v-${value}`} x1={value} y1="4" x2={value} y2="96" stroke="rgba(148,163,184,.10)" strokeWidth={0.25 / zoom} />
@@ -513,7 +575,7 @@ export default function ConnectionMap(props: Props) {
                         <circle
                           cx={layout.cx}
                           cy={layout.cy}
-                          r={3.4 * scale}
+                          r={4.2 * scale}
                           fill="transparent"
                           className="cursor-pointer focus:outline-none"
                           tabIndex={0}
@@ -541,11 +603,11 @@ export default function ConnectionMap(props: Props) {
                           strokeWidth={(selected ? 0.5 : 0.25) * scale}
                           className="pointer-events-none"
                         />
-                        {layout.showLabel && (
+                        {layout.showLabel && activePointId !== point.experienceId && (
                           <text
                             x={layout.labelX}
                             y={layout.labelY}
-                            fill={selected || hovered ? '#ffffff' : '#cbd5e1'}
+                            fill="#cbd5e1"
                             fontSize={SCATTER_FONT * scale}
                             textAnchor={layout.anchor}
                             paintOrder="stroke"
@@ -559,15 +621,46 @@ export default function ConnectionMap(props: Props) {
                       </g>
                     );
                   })}
+                  {activeLayout && (
+                    // ホバー・選択中の名前だけ最前面に出す。配置済みならその位置、
+                    // 省略されていた点は端ではみ出さない向きへ寄せて出す。
+                    <text
+                      x={activeLayout.showLabel
+                        ? activeLayout.labelX
+                        : activeLayout.cx + (activeLayout.cx > 130 ? -2.8 : 2.8) / Math.sqrt(zoom)}
+                      y={activeLayout.showLabel
+                        ? activeLayout.labelY
+                        : activeLayout.cy + (activeLayout.cy < 9 ? 4.8 : -2.4) / Math.sqrt(zoom)}
+                      fill="#ffffff"
+                      fontSize={SCATTER_FONT / Math.sqrt(zoom)}
+                      textAnchor={activeLayout.showLabel
+                        ? activeLayout.anchor
+                        : activeLayout.cx > 130 ? 'end' : 'start'}
+                      paintOrder="stroke"
+                      stroke="#0a1428"
+                      strokeWidth={0.55 / Math.sqrt(zoom)}
+                      className="pointer-events-none"
+                    >
+                      {activeLayout.label}
+                    </text>
+                  )}
                   </g>
                 </svg>
                 <p className="absolute bottom-3 left-4 max-w-[calc(100%-2rem)] text-[11px] text-slate-500">
                   色＝話題のまとまり。軸に固定した意味はなく、距離は目安です。重なる名前は点に触れると出ます。
                 </p>
                 {selectedPointExperience && (
-                  <p className="absolute left-4 top-3 max-w-[min(420px,calc(100%-2rem))] truncate rounded-full border border-white/10 bg-[#0d1730]/95 px-3 py-1.5 text-xs text-slate-100" aria-live="polite">
-                    選択中：{experienceTitle(selectedPointExperience)}
-                    <span className="ml-2 text-slate-400">詳細は下へ</span>
+                  // 下のカードは本文3行までで、散布図の下にあるため、
+                  // 全文へはこのピルから直接進めるようにする（表示は増やさない）。
+                  <p className="absolute left-4 top-3 flex max-w-[min(420px,calc(100%-2rem))] items-center gap-2 rounded-full border border-white/10 bg-[#0d1730]/95 px-3 py-1.5 text-xs text-slate-100" aria-live="polite">
+                    <span className="min-w-0 truncate">選択中：{experienceTitle(selectedPointExperience)}</span>
+                    <button
+                      type="button"
+                      onClick={() => props.onOpenExperience(selectedPointExperience.id)}
+                      className="shrink-0 font-medium text-sky-300 underline decoration-sky-300/40 underline-offset-2 hover:text-sky-200"
+                    >
+                      詳細を見る
+                    </button>
                   </p>
                 )}
               </div>
@@ -651,7 +744,7 @@ export default function ConnectionMap(props: Props) {
                     ? '経験を記録して分析すると、ここにつながりが現れます。'
                     : `経験が${props.experiences.length}件あります。分析すると発見・アイデアとのつながりが増えます。`}
                 </p>
-                <button onClick={props.onGoAnalysis} className="mt-4 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">発見へ進む</button>
+                <button onClick={() => props.onGoAnalysis()} className="mt-4 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">発見へ進む</button>
               </div>
             ) : (
               <div
@@ -730,7 +823,15 @@ export default function ConnectionMap(props: Props) {
                     </ul>
                   </div>
                 )}
-                {selectedEvidence.length > 0 && <EvidenceLinks evidence={selectedEvidence} />}
+                {/* 根拠チップは発見・アイデア画面と同じく押して経験詳細を開けるようにする。
+                    経験ノードでは自分自身がチップになるため見出しだけ言い換える。 */}
+                {selectedEvidence.length > 0 && (
+                  <EvidenceLinks
+                    evidence={selectedEvidence}
+                    onSelect={props.onOpenExperience}
+                    title={selected.kind === 'experience' ? '経験の詳細を開く' : undefined}
+                  />
+                )}
               </aside>
             ) : (
               nodes.length > 0 && (

@@ -1,9 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AnalysisResult, Experience, ExperiencePhoto } from '@/types/analysis';
 import type { ExperienceInput } from '@/hooks/useAppData';
 import PhotoPicker from '@/components/PhotoPicker';
 import { RECORD_MODES, type RecordMode } from '@/lib/recordModes';
 import { experienceTitle, formatDate } from '@/lib/experienceUtils';
+import {
+  clearInputDraft,
+  loadInputDrafts,
+  saveInputDraft,
+} from '@/services/experienceStorage';
 import { ArrowRight, Lightbulb, Save, Search, Sparkles } from 'lucide-react';
 
 interface DashboardProps {
@@ -11,6 +16,8 @@ interface DashboardProps {
   result: AnalysisResult | null;
   analyzedCount: number;
   staleExperienceCount: number;
+  analysisLoading: boolean;
+  showingPreviousResult: boolean;
   onAdd: (input: ExperienceInput) => boolean;
   onLoadSamples: () => boolean;
   onLoadSamplesAndAnalyze: () => Promise<boolean>;
@@ -22,13 +29,19 @@ interface DashboardProps {
 
 export default function Dashboard(props: DashboardProps) {
   const { experiences, result } = props;
-  const [body, setBody] = useState('');
+  // 本文だけ下書きとして残す。写真dataUrlは残さないため、再読み込み後は選び直す
+  const [body, setBody] = useState(() => loadInputDrafts().quick?.body ?? '');
   const [photo, setPhoto] = useState<ExperiencePhoto | undefined>();
   const [message, setMessage] = useState('');
   const [justSaved, setJustSaved] = useState(false);
+
+  useEffect(() => {
+    saveInputDraft('quick', { body });
+  }, [body]);
   const recent = [...experiences]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 3);
+  const hasSamples = experiences.some((experience) => experience.id.startsWith('sample-'));
   const latestDiscovery = result?.discoveries[0];
   const latestIdea = result?.ideas[0];
 
@@ -54,6 +67,7 @@ export default function Dashboard(props: DashboardProps) {
     }
     setBody('');
     setPhoto(undefined);
+    clearInputDraft('quick');
     setJustSaved(true);
     setMessage('保存しました。');
   };
@@ -83,6 +97,9 @@ export default function Dashboard(props: DashboardProps) {
             placeholder="短い一文で大丈夫です。"
             className="mt-3 min-h-24 w-full resize-y rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-base leading-relaxed text-white placeholder:text-slate-500 focus:border-sky-300/60 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
           />
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            書きかけは下書きとしてこのブラウザに残ります。写真は残りません。
+          </p>
           <div className="mt-3">
             <PhotoPicker photo={photo} onChange={setPhoto} compact />
           </div>
@@ -116,15 +133,26 @@ export default function Dashboard(props: DashboardProps) {
               ))}
             </div>
             <button
+              disabled={props.analysisLoading}
               onClick={() => {
+                if (
+                  experiences.length > 0 &&
+                  !hasSamples &&
+                  !window.confirm('サンプル6件を今の経験に追加して分析します。既存の経験は消えません。続けますか？')
+                ) {
+                  return;
+                }
                 props.onGoAnalysis();
                 void props.onLoadSamplesAndAnalyze().then((ok) => {
                   if (!ok) setMessage('保存容量が足りませんでした。');
                 });
               }}
-              className="ml-auto inline-flex items-center gap-1.5 text-xs text-violet-200/80 transition hover:text-violet-100"
+              className={`${experiences.length === 0
+                ? 'ml-auto inline-flex items-center gap-1.5 rounded-xl bg-violet-400/15 px-4 py-2.5 text-sm font-medium text-violet-100 ring-1 ring-violet-300/30 transition hover:bg-violet-400/25'
+                : 'ml-auto inline-flex items-center gap-1.5 text-xs text-violet-200/80 transition hover:text-violet-100'} disabled:cursor-not-allowed disabled:opacity-40`}
+              title={props.analysisLoading ? '分析中です。完了してから試してください' : '初回分析ではEmbeddingモデル（約135MB）の取得があります'}
             >
-              <Sparkles size={13} /> サンプルで分析まで試す
+              <Sparkles size={13} /> {props.analysisLoading ? '分析しています…' : 'サンプルで分析まで試す'}
             </button>
           </div>
         </div>
@@ -132,6 +160,8 @@ export default function Dashboard(props: DashboardProps) {
         <p className="mt-4 text-xs text-slate-500">
           経験 {experiences.length}件
           {result && ` ・ 発見 ${result.discoveries.length}件 ・ アイデア ${result.ideas.length}件`}
+          {props.showingPreviousResult && ' ・ 再分析中（前回の結果を表示中）'}
+          {props.analysisLoading && !props.showingPreviousResult && ' ・ 分析中'}
           {result && props.staleExperienceCount > 0 && (
             <>
               {' ・ '}
@@ -172,16 +202,22 @@ export default function Dashboard(props: DashboardProps) {
             <h2 className="flex items-center gap-2 text-sm font-medium text-white">
               <Search size={15} className="text-cyan-300" /> 発見
             </h2>
-            {latestDiscovery ? (
-              <>
-                <p className="mt-2.5 line-clamp-2 text-sm font-medium leading-relaxed text-white">{latestDiscovery.title}</p>
-                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-slate-400">{latestDiscovery.description}</p>
-              </>
-            ) : (
-              <p className="mt-2.5 text-sm text-slate-500">分析すると、ここに現れます。</p>
-            )}
-            <button onClick={props.onGoAnalysis} className="mt-3 inline-flex items-center gap-1 text-xs text-cyan-200 hover:text-cyan-100">
-              発見を見る <ArrowRight size={13} />
+            {/* タイトル・本文ごと押せるようにし、小さな文字リンクだけを導線にしない */}
+            <button
+              onClick={props.onGoAnalysis}
+              className="group mt-2.5 block w-full cursor-pointer rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60"
+            >
+              {latestDiscovery ? (
+                <>
+                  <span className="line-clamp-2 text-sm font-medium leading-relaxed text-white group-hover:text-cyan-100">{latestDiscovery.title}</span>
+                  <span className="mt-1 line-clamp-2 text-sm leading-relaxed text-slate-400">{latestDiscovery.description}</span>
+                </>
+              ) : (
+                <span className="block text-sm text-slate-500">分析すると、ここに現れます。</span>
+              )}
+              <span className="mt-3 inline-flex items-center gap-1 text-xs text-cyan-200 group-hover:text-cyan-100">
+                発見を見る <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />
+              </span>
             </button>
           </article>
 
@@ -189,16 +225,21 @@ export default function Dashboard(props: DashboardProps) {
             <h2 className="flex items-center gap-2 text-sm font-medium text-white">
               <Lightbulb size={15} className="text-amber-300" /> アイデア
             </h2>
-            {latestIdea ? (
-              <>
-                <p className="mt-2.5 line-clamp-2 text-sm font-medium leading-relaxed text-white">{latestIdea.title}</p>
-                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-slate-400">{latestIdea.firstStep}</p>
-              </>
-            ) : (
-              <p className="mt-2.5 text-sm text-slate-500">分析後に提案されます。</p>
-            )}
-            <button onClick={props.onGoIdeas} className="mt-3 inline-flex items-center gap-1 text-xs text-amber-200 hover:text-amber-100">
-              アイデアを見る <ArrowRight size={13} />
+            <button
+              onClick={props.onGoIdeas}
+              className="group mt-2.5 block w-full cursor-pointer rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+            >
+              {latestIdea ? (
+                <>
+                  <span className="line-clamp-2 text-sm font-medium leading-relaxed text-white group-hover:text-amber-100">{latestIdea.title}</span>
+                  <span className="mt-1 line-clamp-2 text-sm leading-relaxed text-slate-400">{latestIdea.firstStep}</span>
+                </>
+              ) : (
+                <span className="block text-sm text-slate-500">分析後に提案されます。</span>
+              )}
+              <span className="mt-3 inline-flex items-center gap-1 text-xs text-amber-200 group-hover:text-amber-100">
+                アイデアを見る <ArrowRight size={13} className="transition group-hover:translate-x-0.5" />
+              </span>
             </button>
           </article>
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Experience } from '@/types/analysis';
 import type { ExperienceInput as ExperienceInputData } from '@/hooks/useAppData';
 import PageHeader from '@/components/PageHeader';
@@ -23,6 +23,15 @@ export default function ExperienceInput(props: Props) {
   const [message, setMessage] = useState('');
   const [formKey, setFormKey] = useState(0);
   const [mode, setMode] = useState<RecordMode>(props.initialMode ?? 'free-text');
+  const inputRef = useRef<HTMLDivElement>(null);
+
+  // 保存後メッセージは全方式共通。「もう1件記録」は入力欄へ戻す。
+  const recordAnother = () => {
+    setMessage('');
+    requestAnimationFrame(() =>
+      inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
+  };
 
   useEffect(() => {
     if (props.initialMode) setMode(props.initialMode);
@@ -44,18 +53,21 @@ export default function ExperienceInput(props: Props) {
       <PageHeader
         icon={<BookOpen size={20} />}
         title={props.editing ? '経験を編集' : '経験を記録'}
-        subtitle={props.editing ? '元の入力方式は記録に残ります。' : '書きかけは方式を切り替えても残ります。'}
+        subtitle={props.editing ? '元の入力方式は記録に残ります。' : '書きかけは下書きとして残り、再読み込みしても戻ります。'}
         action={
           <div className="flex flex-wrap gap-2">
             <button
-              onClick={() => props.onLoadSamples() && setMessage('サンプル経験を入れました。')}
+              onClick={() => {
+                if (props.experiences.length > 0 && !window.confirm('サンプル6件を今の経験に追加します。既存の経験は消えません。続けますか？')) return;
+                setMessage(props.onLoadSamples() ? 'サンプル経験を入れました。' : '保存容量が足りないため、サンプルを入れられませんでした。');
+              }}
               className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 transition hover:bg-white/10"
             >
               <Sparkles size={16} /> サンプルで試す
             </button>
             {props.experiences.length > 0 && (
               <button
-                onClick={props.onNext}
+                onClick={() => props.onNext()}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/90 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-400"
               >
                 発見へ進む <ArrowRight size={16} />
@@ -67,14 +79,14 @@ export default function ExperienceInput(props: Props) {
       {message && (
         <p className="mb-5 rounded-xl border border-emerald-400/20 bg-emerald-400/5 px-4 py-3 text-sm text-emerald-100" aria-live="polite">
           {message}
-          <button onClick={props.onGoLibrary} className="ml-3 underline underline-offset-4">
+          <button onClick={() => props.onGoLibrary()} className="ml-3 underline underline-offset-4">
             経験一覧を見る
           </button>
-          <button onClick={props.onNext} className="ml-3 font-medium underline underline-offset-4">
+          <button onClick={() => props.onNext()} className="ml-3 font-medium underline underline-offset-4">
             発見へ進む
           </button>
-          <button onClick={() => setMessage('')} className="ml-3 text-emerald-200/70 underline-offset-4 hover:underline" aria-label="メッセージを閉じる">
-            閉じる
+          <button onClick={recordAnother} className="ml-3 underline underline-offset-4">
+            もう1件記録
           </button>
         </p>
       )}
@@ -112,7 +124,7 @@ export default function ExperienceInput(props: Props) {
               );
             })}
           </div>
-          <div className="rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-7">
+          <div ref={inputRef} className="scroll-mt-4 rounded-3xl border border-white/5 bg-white/[0.03] p-5 sm:p-7">
             <InputModes
               mode={mode}
               experiences={props.experiences}

@@ -7,6 +7,10 @@ import EvidenceLinks from '@/components/EvidenceLinks';
 import SignalOverview from '@/components/SignalOverview';
 import { buildAnalysisSignals } from '@/lib/analysisSignals';
 import { isAdaptionAnalysisConfigured } from '@/services/analysisService';
+import {
+  ANALYSIS_FALLBACK_LABEL,
+  ANALYSIS_FALLBACK_NOTICE,
+} from '@/lib/analysisFallback';
 import { KIND_LABEL, experienceTitle, formatDateTime } from '@/lib/experienceUtils';
 import { ArrowRight, Network, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 
@@ -18,8 +22,10 @@ interface Props {
   onRun: () => void;
   onCancel: () => void;
   onFeedback: (discoveryId: string, feedback: DiscoveryFeedback | null) => void;
+  onGoSpace: () => void;
   onGoIdeas: () => void;
   onGoExperience: () => void;
+  onSelectEvidence: (experienceId: string) => void;
   onLoadSamples: () => boolean;
   onLoadSamplesAndAnalyze: () => Promise<boolean>;
 }
@@ -77,7 +83,7 @@ export default function Analysis(props: Props) {
         subtitle="経験同士のつながりを、根拠付きの仮説として出します。"
         action={
           <button
-            onClick={props.onRun}
+            onClick={() => props.onRun()}
             disabled={props.analysis.status === 'loading' || props.experiences.length === 0}
             className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-sky-500/20 transition hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -91,16 +97,41 @@ export default function Analysis(props: Props) {
         <span className={`rounded-full px-3 py-1 text-xs ring-1 ${result?.source === 'api' ? 'bg-emerald-400/10 text-emerald-100 ring-emerald-300/30' : 'bg-amber-400/10 text-amber-100 ring-amber-300/25'}`}>
           {result?.source === 'api'
             ? 'Adaption接続済み'
-            : isAdaptionAnalysisConfigured
-              ? 'Adaption接続設定済み（分析時に確認）'
-              : 'デモ分析'}
+            : result?.fallbackReason
+              ? `デモ分析（${ANALYSIS_FALLBACK_LABEL[result.fallbackReason]}）`
+              : isAdaptionAnalysisConfigured
+                ? 'Adaption接続設定済み（分析時に確認）'
+                : 'デモ分析'}
         </span>
+        {/* 結果がある時だけ、既存の行の右側へ見る順番を1行で置く（新しい帯は増やさない）。 */}
+        {result && result.discoveries.length > 0 && (
+          <nav aria-label="次に見る順番" className="ml-auto flex items-center gap-1.5 text-xs text-slate-500">
+            <span>「なぜ？」で根拠</span>
+            <span aria-hidden="true">→</span>
+            <button onClick={() => props.onGoSpace()} className="rounded-md px-1 py-0.5 text-sky-300 hover:bg-white/5 hover:text-sky-200">
+              意味空間
+            </button>
+            <span aria-hidden="true">→</span>
+            <button onClick={() => props.onGoIdeas()} className="rounded-md px-1 py-0.5 text-sky-300 hover:bg-white/5 hover:text-sky-200">
+              アイデア
+            </button>
+          </nav>
+        )}
       </div>
+
+      {props.analysis.status === 'done' && props.analysis.notice && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-rose-400/20 bg-rose-400/5 px-4 py-3 text-sm text-rose-100" role="alert">
+          <span>{props.analysis.notice}</span>
+          <button onClick={() => props.onRun()} className="ml-auto rounded-lg bg-rose-400/15 px-3 py-1.5 text-xs font-medium ring-1 ring-rose-300/30 hover:bg-rose-400/25">
+            再試行する
+          </button>
+        </div>
+      )}
 
       {result && props.staleExperienceCount > 0 && props.analysis.status !== 'loading' && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-100" aria-live="polite">
           <span>分析後に変わった経験が{props.staleExperienceCount}件あります。今の発見にはまだ反映されていません。</span>
-          <button onClick={props.onRun} className="ml-auto rounded-lg bg-amber-400/15 px-3 py-1.5 text-xs font-medium ring-1 ring-amber-300/30 hover:bg-amber-400/25">
+          <button onClick={() => props.onRun()} className="ml-auto rounded-lg bg-amber-400/15 px-3 py-1.5 text-xs font-medium ring-1 ring-amber-300/30 hover:bg-amber-400/25">
             再分析する
           </button>
         </div>
@@ -117,7 +148,7 @@ export default function Analysis(props: Props) {
             <button onClick={() => void props.onLoadSamplesAndAnalyze()} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 hover:bg-violet-400/20">
               <Sparkles size={16} /> サンプル6件で分析する
             </button>
-            <button onClick={props.onGoExperience} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
+            <button onClick={() => props.onGoExperience()} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
               経験を記録する <ArrowRight size={16} />
             </button>
           </div>
@@ -143,7 +174,7 @@ export default function Analysis(props: Props) {
               <p className="mt-2 text-sm leading-relaxed text-slate-300">{loadingProgress.message}</p>
               <p className="mt-1 text-xs text-slate-500">初回だけモデル取得（約135MB）があります。</p>
             </div>
-            <button onClick={props.onCancel} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
+            <button onClick={() => props.onCancel()} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
               <X size={15} /> キャンセル
             </button>
           </div>
@@ -181,14 +212,18 @@ export default function Analysis(props: Props) {
       {props.analysis.status === 'error' && (
         <div className="rounded-3xl border border-rose-400/20 bg-rose-400/5 p-6 text-center">
           <p className="text-sm text-rose-200">{props.analysis.message}</p>
-          <button onClick={props.onRun} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10"><RefreshCw size={15} /> 再試行する</button>
+          <button onClick={() => props.onRun()} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10"><RefreshCw size={15} /> 再試行する</button>
         </div>
       )}
 
       {result && (
         <>
           <p className="mb-5 text-xs text-slate-500">
-            {result.source === 'mock' ? 'デモ分析の結果です。' : 'Adaption分析の結果です。'}
+            {result.source === 'api'
+              ? 'Adaption分析の結果です。'
+              : result.fallbackReason
+                ? ANALYSIS_FALLBACK_NOTICE[result.fallbackReason]
+                : 'デモ分析の結果です。'}
             {signals.embedding?.source === 'fallback' ? ' Embeddingは使えず軽量判定です。' : ''}
             発見はすべて仮説です。
           </p>
@@ -262,10 +297,11 @@ export default function Analysis(props: Props) {
                       <span className="font-medium text-slate-300">理由：</span>{discovery.reason}
                     </p>
                   )}
-                  <EvidenceLinks evidence={byId(discovery.evidenceExperienceIds)} />
+                  <EvidenceLinks evidence={byId(discovery.evidenceExperienceIds)} onSelect={props.onSelectEvidence} />
                   {discovery.counterEvidenceExperienceIds?.length ? (
                     <EvidenceLinks
                       evidence={byId(discovery.counterEvidenceExperienceIds)}
+                      onSelect={props.onSelectEvidence}
                       title="反対側の根拠"
                     />
                   ) : (
@@ -347,7 +383,7 @@ export default function Analysis(props: Props) {
             })}
           </div>
           <div className="mt-10 text-center">
-            <button onClick={props.onGoIdeas} className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/90 px-6 py-3 text-sm font-medium text-white transition hover:bg-emerald-400">
+            <button onClick={() => props.onGoIdeas()} className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/90 px-6 py-3 text-sm font-medium text-white transition hover:bg-emerald-400">
               <Sparkles size={16} /> アイデアを見る <ArrowRight size={16} />
             </button>
           </div>
