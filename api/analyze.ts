@@ -15,7 +15,7 @@ import {
 
 const ADAPTION_RESPONSES_ENDPOINT =
   'https://api.prod.adaptionlabs.ai/api/v1/responses';
-const DEFAULT_MODEL = 'qwen3.5-9b';
+const DEFAULT_MODEL = 'qwen4-35b-a3b';
 const UPSTREAM_TIMEOUT_MS = 50_000;
 const MAX_EXPERIENCES = 60;
 const MAX_EXPERIENCE_TEXT_CHARS = 60_000;
