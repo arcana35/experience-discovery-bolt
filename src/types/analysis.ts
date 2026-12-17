@@ -282,6 +282,7 @@ export interface IdeaFeedback {
 export interface IdeaPreferenceProfile {
   feedbackCount: number;
   likedDirections: Array<{ direction: IdeaDirection; score: number }>;
+  avoidedDirections?: Array<{ direction: IdeaDirection; score: number }>;
   likedLabels: Array<{ label: string; score: number }>;
   avoidedLabels: Array<{ label: string; score: number }>;
   preferredDifficulty?: Idea['difficulty'];
@@ -304,11 +305,24 @@ export interface Idea {
   preferenceNote?: string;
 }
 
+/**
+ * Adaption接続が有効なのにデモ分析へ戻った理由の種別。
+ * 接続設定が無効で通常どおりデモ分析した場合は付けない（警告を増やさない）。
+ */
+export type AnalysisFallbackReason =
+  | 'not-configured'
+  | 'connection-failed'
+  | 'invalid-response'
+  | 'timeout'
+  | 'unknown';
+
 export interface AnalysisResult {
   discoveries: Discovery[];
   ideas: Idea[];
   analyzedAt: string;
   source: 'mock' | 'api';
+  /** source='mock' かつAdaption呼び出しに失敗して戻った時だけ付く。旧保存データには無い。 */
+  fallbackReason?: AnalysisFallbackReason;
   inputExperienceIds?: string[];
   signals?: AnalysisSignals;
 }
