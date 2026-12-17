@@ -14,7 +14,7 @@ const WORD_REPLACEMENTS: Array<[string, string]> = [
   ['价值', '価値'],
   ['观察', '観察'],
   ['记录', '記録'],
-  ['经验', '経験'],
+  ['经验', '経験'], ['确信', '確信'],
   ['活动', '活動'],
   ['机会', '機会'],
   ['朋友', '友達'],
@@ -69,7 +69,7 @@ const HEADING_ALIASES: Array<{ pattern: RegExp; canonical: IdeaLinkSectionKey }>
     canonical: '昔のアイデアとの関係',
   },
   {
-    pattern: /^新しいアイデア$|^発展した新しいアイデア$|^提案$/,
+    pattern: /^新しいアイデア$|^新しいアイデア（提案）$|^発展した新しいアイデア$|^提案$/,
     canonical: '発展した新しいアイデア',
   },
   {
@@ -82,7 +82,7 @@ const HEADING_ALIASES: Array<{ pattern: RegExp; canonical: IdeaLinkSectionKey }>
 function headingCandidate(line: string): string | null {
   const stripped = line
     .replace(/^#{1,6}\s*/, '')
-    .replace(/^[（(]?[0-9０-９①-⑩一二三四]+\s*[)）]?\s*[.．、]?\s*/, '')
+    .replace(/^[【（(]?[0-9０-９①-⑩一二三四]+\s*[)）]?\s*[.．、]?\s*/, '')
     .replace(/【\s*|\s*】/g, '')
     .replace(/\s*[：:]\s*$/, '')
     .trim();
