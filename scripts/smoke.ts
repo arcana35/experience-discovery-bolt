@@ -68,6 +68,7 @@ import {
   buildChoiceQuestions,
   buildYesNoPrompts,
 } from '@/lib/inputQuestions';
+import { createInactivityWatchdog } from '@/lib/inactivityWatchdog';
 import type {
   AnalysisResult,
   Experience,
@@ -1724,6 +1725,7 @@ export function runSmokeTests(): number {
   testOnlineStatus();
   testIdeaExpansion();
   testInputQuestions();
+  testInactivityWatchdog();
   return passed;
 }
 
@@ -1807,5 +1809,70 @@ function testInputQuestions(): void {
     const learningIndex = cooled.findIndex((prompt) => prompt.id === 'learned-new');
     assert.ok(makingIndex > learningIndex);
     assert.ok(!cooled.some((prompt) => prompt.id === 'likes-making'));
+  });
+}
+
+function testInactivityWatchdog(): void {
+  // 手動で進める偽タイマー。実時間を使わずに無音判定だけを検証する。
+  function fakeScheduler() {
+    let nextId = 1;
+    const timers = new Map<number, { callback: () => void; fireAt: number }>();
+    let now = 0;
+    return {
+      scheduler: {
+        setTimeout: (callback: () => void, ms: number) => {
+          const id = nextId++;
+          timers.set(id, { callback, fireAt: now + ms });
+          return id;
+        },
+        clearTimeout: (handle: unknown) => {
+          timers.delete(handle as number);
+        },
+      },
+      advance: (ms: number) => {
+        now += ms;
+        for (const [id, timer] of [...timers]) {
+          if (timer.fireAt <= now) {
+            timers.delete(id);
+            timer.callback();
+          }
+        }
+      },
+    };
+  }
+
+  check('watchdog: 進捗が途絶えたら一度だけ打ち切る', () => {
+    const fake = fakeScheduler();
+    let fired = 0;
+    createInactivityWatchdog({
+      timeoutMs: 60_000,
+      onTimeout: () => { fired += 1; },
+      scheduler: fake.scheduler,
+    });
+    fake.advance(59_999);
+    assert.equal(fired, 0);
+    fake.advance(1);
+    assert.equal(fired, 1);
+    fake.advance(120_000);
+    assert.equal(fired, 1);
+  });
+
+  check('watchdog: 進捗がある間は打ち切らず、stop後は発火しない', () => {
+    const fake = fakeScheduler();
+    let fired = 0;
+    const watchdog = createInactivityWatchdog({
+      timeoutMs: 60_000,
+      onTimeout: () => { fired += 1; },
+      scheduler: fake.scheduler,
+    });
+    // 合計では上限を超えても、進捗が続く限り止めない（大きな取得を守る）
+    for (let i = 0; i < 5; i += 1) {
+      fake.advance(50_000);
+      watchdog.poke();
+    }
+    assert.equal(fired, 0);
+    watchdog.stop();
+    fake.advance(120_000);
+    assert.equal(fired, 0);
   });
 }
