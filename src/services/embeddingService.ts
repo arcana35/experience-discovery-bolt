@@ -106,6 +106,8 @@ export function buildEmbeddingText(experience: Experience): string {
       ? `写真の説明候補: ${experience.photo.aiDescription}`
       : '',
     yesNo.length ? `はい・いいえ回答: ${yesNo.join('。')}` : '',
+    answers?.prompt ? `入力時の質問: ${answers.prompt}` : '',
+    answers?.selectedOptions?.length ? `選んだ回答: ${answers.selectedOptions.join('、')}` : '',
     answers?.choices?.length ? `選択肢: ${answers.choices.join('、')}` : '',
     answers?.otherChoice ? `その他の選択肢: ${answers.otherChoice}` : '',
     ratingText.length ? `評価: ${ratingText.join('、')}` : '',
@@ -352,8 +354,10 @@ export async function getExperienceEmbeddings(
       value &&
       value.model === EMBEDDING_MODEL &&
       value.sourceHash === item.sourceHash &&
+      Array.isArray(value.vector) &&
       value.dimensions === value.vector.length &&
-      value.vector.length > 0
+      value.vector.length > 0 &&
+      value.vector.every((item) => Number.isFinite(item))
     ) {
       result.set(item.experience.id, value);
       return false;
@@ -372,8 +376,14 @@ export async function getExperienceEmbeddings(
       percent: 100,
     });
     const now = new Date().toISOString();
+    if (embedded.vectors.length !== missing.length) {
+      throw new Error('Embeddingの件数が経験の件数と一致しませんでした。');
+    }
     const created = missing.map((item, index) => {
       const vector = embedded.vectors[index];
+      if (!Array.isArray(vector) || vector.length === 0 || !vector.every((item) => Number.isFinite(item))) {
+        throw new Error('Embeddingベクトルが不正でした。');
+      }
       const embedding: ExperienceEmbedding = {
         experienceId: item.experience.id,
         model: EMBEDDING_MODEL,
