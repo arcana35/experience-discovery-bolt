@@ -14,4 +14,19 @@
   ::selection {
     background-color: rgb(56 189 248 / 0.3);
   }
+  /*
+   * タッチ端末（主にiOS Safari）は、フォーカスした入力欄の文字が
+   * 16px未満だとページを自動ズームし、横にはみ出して戻す操作が要る。
+   * 本文欄は text-base 済みだが、タイトル・日付・検索・選択欄などは
+   * text-sm / text-xs のままなので、タッチ端末でだけ16pxを下限にする。
+   * デスクトップの見た目と単色・大きな意味空間／マップは変えない。
+   * ユーティリティクラス（.text-sm 等）に勝つため !important が要る。
+   */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
 }
