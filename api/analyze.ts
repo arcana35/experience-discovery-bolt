@@ -10,12 +10,17 @@
 const ADAPTION_RESPONSES_ENDPOINT =
   'https://api.prod.adaptionlabs.ai/api/v1/responses';
 const DEFAULT_MODEL = 'qwen3.5-397b';
-const UPSTREAM_TIMEOUT_MS = 50_000;
-const MAX_EXPERIENCES = 100;
+const UPSTREAM_TIMEOUT_MS = 45_000;
+const MAX_EXPERIENCES = 60;
+const MAX_EXPERIENCE_TEXT_CHARS = 60_000;
+
+/** Vercel Functionの実行上限。プラン上限を超える場合はプラットフォーム側で丸められる。 */
+export const maxDuration = 60;
 
 interface ApiRequest {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string | string[] | undefined>;
 }
 
 interface ApiResponse {
@@ -88,6 +93,28 @@ function cleanNumberRecord(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
+function cleanFiniteNumber(value: unknown, min: number, max: number): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(min, Math.min(max, value))
+    : undefined;
+}
+
+function cleanEnum(value: unknown, allowed: Set<string>): string | undefined {
+  const cleaned = cleanString(value, 80);
+  return allowed.has(cleaned) ? cleaned : undefined;
+}
+
+/** 位置ではなく内容からIDを作る。再生成で別項目へ前回の反応が付くのを防ぐ。 */
+function stableId(prefix: string, parts: string[]): string {
+  let hash = 2166136261;
+  const text = parts.join('\u0000');
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${prefix}-${(hash >>> 0).toString(36)}`;
+}
+
 function cleanAnswers(value: unknown): JsonRecord | undefined {
   if (!isRecord(value)) return undefined;
   const result: JsonRecord = {};
@@ -136,7 +163,12 @@ export function sanitizeExperiences(value: unknown): SanitizedExperience[] {
   const seen = new Set<string>();
   const experiences: SanitizedExperience[] = [];
 
-  for (const item of value.slice(0, MAX_EXPERIENCES)) {
+  const candidates = value.slice(0, MAX_EXPERIENCES);
+  const maxBodyChars = Math.max(
+    800,
+    Math.min(6000, Math.floor(MAX_EXPERIENCE_TEXT_CHARS / Math.max(1, candidates.length))),
+  );
+  for (const item of candidates) {
     if (!isRecord(item)) continue;
     const id = cleanString(item.id, 160);
     if (!id || seen.has(id)) continue;
@@ -155,15 +187,20 @@ export function sanitizeExperiences(value: unknown): SanitizedExperience[] {
       categories.push(legacyCategory);
     }
 
+    const title = cleanString(item.title, 300);
+    const body = cleanString(item.body, maxBodyChars);
+    const answers = cleanAnswers(item.answers);
+    if (!title && !body && !photoDescription && !answers) continue;
+
     seen.add(id);
     experiences.push({
       id,
-      title: cleanString(item.title, 300),
-      body: cleanString(item.body, 6000),
+      title,
+      body,
       date: cleanString(item.date, 40) || undefined,
       categories,
       photoDescription: photoDescription || undefined,
-      answers: cleanAnswers(item.answers),
+      answers,
       ratings: cleanNumberRecord(item.ratings, [
         'fun',
         'difficulty',
@@ -177,39 +214,158 @@ export function sanitizeExperiences(value: unknown): SanitizedExperience[] {
   return experiences;
 }
 
-function pickArray(value: unknown, maxItems: number): unknown[] {
-  return Array.isArray(value) ? value.slice(0, maxItems) : [];
+const SIGNAL_CONFIDENCES = new Set(['高', '中', '低']);
+
+function sanitizeEmotions(value: unknown): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 60).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const experienceId = cleanString(item.experienceId, 160);
+    if (!experienceId) return [];
+    return [{
+      experienceId,
+      valence: cleanFiniteNumber(item.valence, -1, 1) ?? 0,
+      arousal: cleanFiniteNumber(item.arousal, 0, 1) ?? 0,
+      labels: cleanStringArray(item.labels, 6, 60),
+      confidence: cleanEnum(item.confidence, SIGNAL_CONFIDENCES) ?? '低',
+      source: cleanEnum(item.source, new Set(['rating', 'text-rule', 'rating+text-rule', 'model'])) ?? 'text-rule',
+      evidence: cleanStringArray(item.evidence, 6, 160),
+    }];
+  });
+}
+
+function sanitizeTopics(value: unknown): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 20).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const label = cleanString(item.label, 160);
+    if (!label) return [];
+    return [{
+      id: cleanString(item.id, 160) || undefined,
+      label,
+      experienceIds: cleanStringArray(item.experienceIds, 60, 160),
+      representativeExperienceIds: cleanStringArray(item.representativeExperienceIds, 6, 160),
+      keywords: cleanStringArray(item.keywords, 10, 60),
+      averageSimilarity: cleanFiniteNumber(item.averageSimilarity, -1, 1),
+      firstSeenAt: cleanString(item.firstSeenAt, 40) || undefined,
+      lastSeenAt: cleanString(item.lastSeenAt, 40) || undefined,
+      source: cleanEnum(item.source, new Set(['category-keyword', 'embedding'])) ?? 'category-keyword',
+      confidence: cleanEnum(item.confidence, SIGNAL_CONFIDENCES) ?? '低',
+    }];
+  });
+}
+
+function sanitizeTimeTopics(value: unknown): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 20).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const label = cleanString(item.label, 160);
+    if (!label) return [];
+    return [{
+      topicId: cleanString(item.topicId, 160) || undefined,
+      label,
+      recentCount: cleanFiniteNumber(item.recentCount, 0, 1000) ?? 0,
+      previousCount: cleanFiniteNumber(item.previousCount, 0, 1000) ?? 0,
+      trend: cleanEnum(item.trend, new Set(['increasing', 'stable', 'decreasing', 'new', 'resolved', 'insufficient-data'])) ?? 'insufficient-data',
+      firstSeenAt: cleanString(item.firstSeenAt, 40) || undefined,
+      lastSeenAt: cleanString(item.lastSeenAt, 40) || undefined,
+      durationDays: cleanFiniteNumber(item.durationDays, 0, 10000) ?? 0,
+      evidenceExperienceIds: cleanStringArray(item.evidenceExperienceIds, 20, 160),
+      confidence: cleanEnum(item.confidence, SIGNAL_CONFIDENCES) ?? '低',
+      note: cleanString(item.note, 300) || undefined,
+    }];
+  });
+}
+
+function sanitizeNovelty(value: unknown): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 20).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const experienceId = cleanString(item.experienceId, 160);
+    if (!experienceId) return [];
+    return [{
+      experienceId,
+      noveltyScore: cleanFiniteNumber(item.noveltyScore, 0, 1) ?? 0,
+      reasons: cleanStringArray(item.reasons, 6, 200),
+      nearestExperienceIds: cleanStringArray(item.nearestExperienceIds, 6, 160),
+      confidence: cleanEnum(item.confidence, SIGNAL_CONFIDENCES) ?? '低',
+      method: cleanEnum(item.method, new Set(['category-keyword-rating', 'embedding-distance'])) ?? 'category-keyword-rating',
+    }];
+  });
+}
+
+function sanitizeMonthly(value: unknown): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 24).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const label = cleanString(item.label, 80);
+    if (!label) return [];
+    return [{
+      startAt: cleanString(item.startAt, 40) || undefined,
+      label,
+      count: cleanFiniteNumber(item.count, 0, 1000) ?? 0,
+      averageValence: cleanFiniteNumber(item.averageValence, -1, 1) ?? null,
+      experienceIds: cleanStringArray(item.experienceIds, 60, 160),
+    }];
+  });
+}
+
+function sanitizePairs(value: unknown): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 20).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const aExperienceId = cleanString(item.aExperienceId, 160);
+    const bExperienceId = cleanString(item.bExperienceId, 160);
+    if (!aExperienceId || !bExperienceId) return [];
+    return [{
+      aExperienceId,
+      bExperienceId,
+      similarity: cleanFiniteNumber(item.similarity, -1, 1) ?? 0,
+      relation: cleanEnum(item.relation, new Set(['close', 'distant', 'contrast'])) ?? 'close',
+      reason: cleanString(item.reason, 300) || undefined,
+    }];
+  });
 }
 
 /**
  * ローカル計算シグナルから、説明に必要な要約だけを送る。
- * Embeddingベクトル自体は含まれず、意味の近さ・話題・感情推定・
- * 時系列・新しさの要約だけを渡す。
+ * 未知フィールドは通さない。写真dataUrl等をsignalsへ混ぜてもAdaptionへ届かない。
  */
 export function summarizeSignals(value: unknown): JsonRecord | undefined {
   if (!isRecord(value)) return undefined;
   const embedding = isRecord(value.embedding) ? value.embedding : undefined;
 
   return {
-    method: cleanString(value.method, 80) || undefined,
-    emotions: pickArray(value.emotions, 100),
-    topics: pickArray(value.topics, 30),
-    timeTopics: pickArray(value.timeTopics, 30),
-    novelty: pickArray(value.novelty, 30),
-    monthly: pickArray(value.monthly, 24),
+    method: cleanEnum(value.method, new Set(['lightweight-rules', 'embedding+lightweight-rules'])),
+    emotions: sanitizeEmotions(value.emotions),
+    topics: sanitizeTopics(value.topics),
+    timeTopics: sanitizeTimeTopics(value.timeTopics),
+    novelty: sanitizeNovelty(value.novelty),
+    monthly: sanitizeMonthly(value.monthly),
     embedding: embedding
       ? {
           model: cleanString(embedding.model, 160) || undefined,
-          source: cleanString(embedding.source, 40) || undefined,
-          closePairs: pickArray(embedding.closePairs, 20),
-          distantPairs: pickArray(embedding.distantPairs, 20),
-          contrastPairs: pickArray(embedding.contrastPairs, 20),
-          fallbackReason:
-            cleanString(embedding.fallbackReason, 300) || undefined,
+          source: cleanEnum(embedding.source, new Set(['embedding', 'fallback'])),
+          closePairs: sanitizePairs(embedding.closePairs),
+          distantPairs: sanitizePairs(embedding.distantPairs),
+          contrastPairs: sanitizePairs(embedding.contrastPairs),
+          fallbackReason: cleanString(embedding.fallbackReason, 300) || undefined,
         }
       : undefined,
     limitations: cleanStringArray(value.limitations, 10, 300),
   };
+}
+
+function sanitizeScoredLabels(value: unknown, key: 'label' | 'direction'): JsonRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 8).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const name = key === 'direction'
+      ? cleanEnum(item.direction, IDEA_DIRECTIONS)
+      : cleanString(item.label, 80) || undefined;
+    if (!name) return [];
+    return [{ [key]: name, score: cleanFiniteNumber(item.score, -100, 100) ?? 0 }];
+  });
 }
 
 export function sanitizeIdeaPreferences(value: unknown): JsonRecord | undefined {
@@ -219,14 +375,22 @@ export function sanitizeIdeaPreferences(value: unknown): JsonRecord | undefined 
       ? Math.max(0, Math.min(1000, Math.floor(value.feedbackCount)))
       : 0;
   if (feedbackCount === 0) return undefined;
+  const reasonCounts: JsonRecord = {};
+  if (isRecord(value.reasonCounts)) {
+    for (const key of ['fits-me', 'too-hard', 'time-consuming', 'fresh', 'already-done', 'not-now']) {
+      const count = cleanFiniteNumber(value.reasonCounts[key], 0, 1000);
+      if (count !== undefined) reasonCounts[key] = Math.floor(count);
+    }
+  }
   return {
     feedbackCount,
     summary: cleanString(value.summary, 600),
-    likedDirections: pickArray(value.likedDirections, 5),
-    likedLabels: pickArray(value.likedLabels, 8),
-    avoidedLabels: pickArray(value.avoidedLabels, 8),
-    preferredDifficulty: cleanString(value.preferredDifficulty, 20) || undefined,
-    reasonCounts: isRecord(value.reasonCounts) ? value.reasonCounts : undefined,
+    likedDirections: sanitizeScoredLabels(value.likedDirections, 'direction'),
+    avoidedDirections: sanitizeScoredLabels(value.avoidedDirections, 'direction'),
+    likedLabels: sanitizeScoredLabels(value.likedLabels, 'label'),
+    avoidedLabels: sanitizeScoredLabels(value.avoidedLabels, 'label'),
+    preferredDifficulty: cleanEnum(value.preferredDifficulty, IDEA_DIFFICULTIES),
+    reasonCounts,
     note: '直近のアイデアへの反応の集計であり、性格・能力の判定ではありません。',
   };
 }
@@ -301,7 +465,7 @@ function extractOutputText(payload: unknown): string {
     }
   }
 
-  return texts.join('\n').trim();
+  return [...new Set(texts.map((text) => text.trim()).filter(Boolean))].join('\n').trim();
 }
 
 function parseModelJson(text: string): JsonRecord {
@@ -309,15 +473,31 @@ function parseModelJson(text: string): JsonRecord {
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1].trim() : trimmed;
   const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start < 0 || end <= start) {
-    throw new Error('Adaption応答からJSONを取り出せませんでした');
+  if (start < 0) throw new Error('Adaption応答からJSONを取り出せませんでした');
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < candidate.length; i++) {
+    const char = candidate[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        const parsed: unknown = JSON.parse(candidate.slice(start, i + 1));
+        if (!isRecord(parsed)) throw new Error('Adaption応答のJSONがオブジェクトではありません');
+        return parsed;
+      }
+    }
   }
-  const parsed: unknown = JSON.parse(candidate.slice(start, end + 1));
-  if (!isRecord(parsed)) {
-    throw new Error('Adaption応答のJSONがオブジェクトではありません');
-  }
-  return parsed;
+  throw new Error('Adaption応答からJSONを取り出せませんでした');
 }
 
 function validEvidenceIds(value: unknown, validIds: Set<string>): string[] {
@@ -338,8 +518,9 @@ export function normalizeAdaptionResult(
   const validIds = new Set(experiences.map((experience) => experience.id));
 
   const discoveries: JsonRecord[] = [];
+  const discoveryIdByOriginalIndex = new Map<number, string>();
   if (Array.isArray(parsed.discoveries)) {
-    for (const item of parsed.discoveries.slice(0, 6)) {
+    for (const [originalIndex, item] of parsed.discoveries.slice(0, 6).entries()) {
       if (!isRecord(item)) continue;
       const title = cleanString(item.title, 160);
       const description = cleanString(item.description, 1200);
@@ -357,8 +538,11 @@ export function normalizeAdaptionResult(
       const kind = cleanString(item.kind, 40);
       const confidence = cleanString(item.confidence, 10);
 
+      const id = stableId('discovery-api', [title, ...evidenceExperienceIds]);
+      if (discoveries.some((discovery) => discovery.id === id)) continue;
+      discoveryIdByOriginalIndex.set(originalIndex, id);
       discoveries.push({
-        id: `discovery-api-${discoveries.length + 1}`,
+        id,
         title,
         description,
         reason: cleanString(item.reason, 1000) || undefined,
@@ -382,7 +566,8 @@ export function normalizeAdaptionResult(
       const summary = cleanString(item.summary, 1000);
       const reason = cleanString(item.reason, 1000);
       const firstStep = cleanString(item.firstStep, 600);
-      if (!title || !summary || !reason || !firstStep) continue;
+      const evidenceExperienceIds = validEvidenceIds(item.evidenceExperienceIds, validIds);
+      if (!title || !summary || !reason || !firstStep || evidenceExperienceIds.length === 0) continue;
 
       const direction = cleanString(item.direction, 40);
       const difficulty = cleanString(item.difficulty, 20);
@@ -392,24 +577,22 @@ export function normalizeAdaptionResult(
               (index): index is number =>
                 typeof index === 'number' &&
                 Number.isInteger(index) &&
-                index >= 0 &&
-                index < discoveries.length,
+                discoveryIdByOriginalIndex.has(index),
             )
-            .map((index) => `discovery-api-${index + 1}`)
+            .map((index) => discoveryIdByOriginalIndex.get(index) as string)
         : [];
 
+      const id = stableId('idea-api', [title, ...evidenceExperienceIds]);
+      if (ideas.some((idea) => idea.id === id)) continue;
       ideas.push({
-        id: `idea-api-${ideas.length + 1}`,
+        id,
         title,
         summary,
         reason,
         firstStep,
         direction: IDEA_DIRECTIONS.has(direction) ? direction : 'practical',
         difficulty: IDEA_DIFFICULTIES.has(difficulty) ? difficulty : '普通',
-        evidenceExperienceIds: validEvidenceIds(
-          item.evidenceExperienceIds,
-          validIds,
-        ),
+        evidenceExperienceIds,
         featureLabels: cleanStringArray(item.featureLabels, 8, 80),
         relatedDiscoveryIds: [...new Set(relatedDiscoveryIds)],
       });
@@ -427,6 +610,56 @@ export function normalizeAdaptionResult(
     source: 'api',
     inputExperienceIds: experiences.map((experience) => experience.id),
   };
+}
+
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX = 6;
+const MAX_REQUEST_BYTES = 256_000;
+const rateLimitBuckets = new Map<string, number[]>();
+
+function headerValue(req: ApiRequest, name: string): string {
+  const value = req.headers?.[name] ?? req.headers?.[name.toLowerCase()];
+  return Array.isArray(value) ? value[0] ?? '' : value ?? '';
+}
+
+/**
+ * 公開エンドポイントの最低限の防御。
+ * Serverlessインスタンスをまたぐ完全な制限ではないため、実APIキー運用時は
+ * Vercel側のWAF/rate limitや認証も併用する。
+ */
+function requestAllowed(req: ApiRequest): { ok: true } | { ok: false; status: number; error: string } {
+  if (headerValue(req, 'x-nova-client') !== 'web') {
+    return { ok: false, status: 403, error: 'CLIENT_REQUIRED' };
+  }
+  const origin = headerValue(req, 'origin');
+  const host = headerValue(req, 'host');
+  if (origin && host) {
+    try {
+      if (new URL(origin).host !== host) return { ok: false, status: 403, error: 'ORIGIN_NOT_ALLOWED' };
+    } catch {
+      return { ok: false, status: 403, error: 'ORIGIN_NOT_ALLOWED' };
+    }
+  }
+  const contentLength = Number(headerValue(req, 'content-length'));
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+    return { ok: false, status: 413, error: 'REQUEST_TOO_LARGE' };
+  }
+  const forwarded = headerValue(req, 'x-forwarded-for').split(',')[0]?.trim();
+  const key = forwarded || headerValue(req, 'x-real-ip') || 'unknown';
+  const now = Date.now();
+  const recent = (rateLimitBuckets.get(key) ?? []).filter((time) => now - time < RATE_LIMIT_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT_MAX) {
+    rateLimitBuckets.set(key, recent);
+    return { ok: false, status: 429, error: 'RATE_LIMITED' };
+  }
+  recent.push(now);
+  rateLimitBuckets.set(key, recent);
+  if (rateLimitBuckets.size > 1000) {
+    for (const [bucketKey, times] of rateLimitBuckets) {
+      if (times.every((time) => now - time >= RATE_LIMIT_WINDOW_MS)) rateLimitBuckets.delete(bucketKey);
+    }
+  }
+  return { ok: true };
 }
 
 function parseRequestBody(body: unknown): JsonRecord {
@@ -447,6 +680,12 @@ export default async function handler(
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
+    return;
+  }
+
+  const allowed = requestAllowed(req);
+  if (!allowed.ok) {
+    res.status(allowed.status).json({ error: allowed.error });
     return;
   }
 
@@ -493,6 +732,8 @@ export default async function handler(
     });
 
     if (!upstream.ok) {
+      const detail = (await upstream.text().catch(() => '')).slice(0, 500);
+      console.error('[api/analyze] Adaption upstream error', upstream.status, detail);
       res.status(502).json({
         error: 'ADAPTION_UPSTREAM_ERROR',
         upstreamStatus: upstream.status,
@@ -503,6 +744,7 @@ export default async function handler(
     const payload: unknown = await upstream.json();
     res.status(200).json(normalizeAdaptionResult(payload, experiences));
   } catch (error) {
+    console.error('[api/analyze] Adaption request failed', error instanceof Error ? error.message : 'unknown');
     const timedOut = error instanceof Error && error.name === 'AbortError';
     res.status(timedOut ? 504 : 502).json({
       error: timedOut ? 'ADAPTION_TIMEOUT' : 'ADAPTION_INVALID_RESPONSE',
