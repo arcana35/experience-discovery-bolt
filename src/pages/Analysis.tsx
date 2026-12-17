@@ -275,6 +275,22 @@ export default function Analysis(props: Props) {
               </span>
             )}
           </h2>
+          {result.discoveries.length === 0 && (
+            <div className="nova-card border-dashed p-10 text-center">
+              <p className="text-sm text-slate-300">今回は、根拠を持って言える発見がまだありませんでした。</p>
+              <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                無理に作らず止めています。違う場面の経験を1件足すか、質問に答えてから再分析すると出やすくなります。
+              </p>
+              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                <button onClick={() => props.onGoExperience()} className="nova-btn-primary min-h-11 px-5">
+                  経験を1件足す <ArrowRight size={16} />
+                </button>
+                <button onClick={() => props.onRun()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
+                  <RefreshCw size={15} /> もう一度分析する
+                </button>
+              </div>
+            </div>
+          )}
           <div className="grid gap-4 lg:grid-cols-2">
             {result.discoveries.map((discovery: Discovery, index: number) => {
               const discoveryId = discovery.id ?? `discovery-${index}`;
@@ -385,11 +401,13 @@ export default function Analysis(props: Props) {
               );
             })}
           </div>
-          <div className="mt-10 text-center">
-            <button onClick={() => props.onGoIdeas()} className="nova-btn-primary px-6 py-3">
-              <Sparkles size={16} /> アイデアを見る <ArrowRight size={16} />
-            </button>
-          </div>
+          {result.ideas.length > 0 && (
+            <div className="mt-10 text-center">
+              <button onClick={() => props.onGoIdeas()} className="nova-btn-primary px-6 py-3">
+                <Sparkles size={16} /> アイデア{result.ideas.length}件を見る <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>
