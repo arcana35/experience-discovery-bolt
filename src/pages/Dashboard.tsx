@@ -23,6 +23,7 @@ interface DashboardProps {
   onGoExperience: (mode?: RecordMode) => void;
   onGoLibrary: () => void;
   onGoAnalysis: () => void;
+  onGoSpace: () => void;
   onGoIdeas: () => void;
 }
 
@@ -137,7 +138,23 @@ export default function Dashboard(props: DashboardProps) {
             </p>
           )}
 
-          <div className="mt-8 flex flex-wrap gap-2" aria-label="入力方式を選んで記録">
+          <nav className="mt-8 flex flex-wrap items-center gap-x-2 gap-y-2 text-sm" aria-label="アプリの流れ">
+            <span className="font-medium text-white">記録</span>
+            <span aria-hidden="true" className="text-slate-600">→</span>
+            <button onClick={props.onGoAnalysis} className="rounded-md px-1 py-0.5 text-slate-300 transition hover:bg-white/5 hover:text-white">
+              発見
+            </button>
+            <span aria-hidden="true" className="text-slate-600">→</span>
+            <button onClick={props.onGoSpace} className="rounded-md px-1 py-0.5 text-slate-300 transition hover:bg-white/5 hover:text-white">
+              意味空間
+            </button>
+            <span aria-hidden="true" className="text-slate-600">→</span>
+            <button onClick={props.onGoIdeas} className="rounded-md px-1 py-0.5 font-medium text-sky-300 transition hover:bg-white/5 hover:text-sky-200">
+              アイデア x²+1
+            </button>
+          </nav>
+
+          <div className="mt-5 flex flex-wrap gap-2" aria-label="入力方式を選んで記録">
             {RECORD_MODES.map((item) => (
               <button key={item.id} onClick={() => props.onGoExperience(item.id)} className="nova-chip min-h-9">
                 <item.icon size={13} className="text-[var(--nova-accent)]" />

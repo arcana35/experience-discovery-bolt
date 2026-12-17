@@ -185,7 +185,7 @@ export default function IdeaDiscovery(props: Props) {
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
           <p className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
-            <Heart size={13} className="text-pink-300" /> 反応
+            <Heart size={13} className="text-[var(--nova-accent)]" /> 反応
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {VERDICTS.map((verdict) => {
@@ -284,7 +284,7 @@ export default function IdeaDiscovery(props: Props) {
           onSelect={props.onSelectEvidence}
         />
         {idea.preferenceNote && (
-          <p className="rounded-xl border border-pink-400/20 bg-pink-400/5 px-4 py-3 text-xs leading-relaxed text-pink-100">
+          <p className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs leading-relaxed text-slate-300">
             好みの反映：{idea.preferenceNote}
           </p>
         )}
@@ -331,7 +331,7 @@ export default function IdeaDiscovery(props: Props) {
       <PageHeader
         icon={<Lightbulb size={20} />}
         title="アイデア"
-        subtitle="発見から生まれた案を、x²+1で広げて次の一歩まで。"
+        subtitle="x²+1で広げて、次の一歩まで。"
       />
       <section className="nova-hero mb-5 px-5 py-5 sm:px-6" aria-label="x²+1機能">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -352,7 +352,7 @@ export default function IdeaDiscovery(props: Props) {
       )}
       <section className="nova-card mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" aria-label="最近の好み">
         <p className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-300">
-          <Heart size={15} className="shrink-0 text-pink-300" />
+          <Heart size={15} className="shrink-0 text-[var(--nova-accent)]" />
           <span className="line-clamp-2">{props.preferenceProfile.summary}</span>
         </p>
         <details className="w-full text-xs text-slate-400 sm:w-auto">
