@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   buildAdaptionRequest,
   normalizeAdaptionResult,
+  resolveAdaptionProfiles,
   sanitizeDiscoveryFeedback,
   sanitizeExperiences,
   sanitizeIdeaPreferences,
@@ -41,6 +42,7 @@ import {
   STORAGE_GUIDELINE_BYTES,
 } from '@/lib/demoReadiness';
 import {
+  analysisRunActionPlacement,
   analyzedExperienceIds,
   countStaleExperiences,
   displayAnalysisResult,
@@ -433,6 +435,24 @@ function testBuildAdaptionRequest(): void {
     assert.ok(JSON.stringify(input).includes('海の写真'));
     assert.ok(!JSON.stringify(request).includes(secret));
     assert.deepEqual(asRecord(input.discoveryFeedback).doesNotFit, ['前回の仮説']);
+  });
+}
+
+function testResolveAdaptionProfiles(): void {
+  check('resolveAdaptionProfiles: 共通キーでA側が使え、未設定ならキーなし', () => {
+    const [withShared] = resolveAdaptionProfiles({ ADAPTION_API_KEY: ' test-key ' });
+    assert.equal(withShared.id, 'a');
+    assert.equal(withShared.perspective, 'discovery');
+    assert.equal(withShared.apiKey, 'test-key');
+    const [withoutKey] = resolveAdaptionProfiles({});
+    assert.equal(withoutKey.apiKey, undefined);
+    const [withDedicated] = resolveAdaptionProfiles({
+      ADAPTION_API_KEY: 'shared-key',
+      ADAPTION_API_KEY_A: 'a-key',
+      ADAPTION_MODEL_A: 'a-model',
+    });
+    assert.equal(withDedicated.apiKey, 'a-key');
+    assert.equal(withDedicated.model, 'a-model');
   });
 }
 
@@ -1482,6 +1502,16 @@ function testAnalysisDisplay(): void {
     );
   });
 
+  check('analysisDisplay: 未分析で経験がある時だけ実行ボタンを案内カードへ置く', () => {
+    assert.equal(analysisRunActionPlacement('idle', 1), 'idle-card');
+    assert.equal(analysisRunActionPlacement('idle', 6), 'idle-card');
+    // 経験0件・分析中・完了・失敗では従来どおり見出し横（主要ボタンは1つ）
+    assert.equal(analysisRunActionPlacement('idle', 0), 'header');
+    assert.equal(analysisRunActionPlacement('loading', 6), 'header');
+    assert.equal(analysisRunActionPlacement('done', 6), 'header');
+    assert.equal(analysisRunActionPlacement('error', 6), 'header');
+  });
+
   check('analysisDisplay: 未反映は追加・編集・削除を前回結果基準で数える', () => {
     const experiences = [
       makeExperience({ id: 'exp-1', updatedAt: '2026-12-16T00:00:00.000Z' }),
@@ -1679,6 +1709,7 @@ export function runSmokeTests(): number {
   testSanitizeExperiences();
   testSummarizeSignals();
   testBuildAdaptionRequest();
+  testResolveAdaptionProfiles();
   testNormalizeAdaptionResult();
   testMockAnalysis();
   testIdeaPreferences();
