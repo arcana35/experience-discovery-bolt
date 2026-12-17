@@ -6,6 +6,7 @@ import Card from '@/components/Card';
 import EvidenceLinks from '@/components/EvidenceLinks';
 import SignalOverview from '@/components/SignalOverview';
 import { buildAnalysisSignals } from '@/lib/analysisSignals';
+import { analysisRunActionPlacement } from '@/lib/analysisDisplay';
 import { isAdaptionAnalysisConfigured } from '@/services/analysisService';
 import {
   ANALYSIS_FALLBACK_LABEL,
@@ -69,6 +70,10 @@ export default function Analysis(props: Props) {
     [props.experiences],
   );
   const signals = result?.signals ?? localSignals;
+  // 未分析の案内カードに実行ボタンを置く時は、見出し横と重ねない
+  const runActionInIdleCard =
+    analysisRunActionPlacement(props.analysis.status, props.experiences.length) ===
+    'idle-card';
   const byId = (ids: string[] = []) =>
     ids
       .map((id) => props.experiences.find((experience) => experience.id === id))
@@ -82,14 +87,16 @@ export default function Analysis(props: Props) {
         title="発見"
         subtitle="経験同士のつながりを、根拠付きの仮説として出します。"
         action={
-          <button
-            onClick={() => props.onRun()}
-            disabled={props.analysis.status === 'loading' || props.experiences.length === 0}
-            className="nova-btn-primary disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <RefreshCw size={16} className={props.analysis.status === 'loading' ? 'animate-spin' : ''} />
-            {props.analysis.status === 'loading' ? '分析しています…' : result ? 'もう一度分析する' : '分析を実行する'}
-          </button>
+          runActionInIdleCard ? undefined : (
+            <button
+              onClick={() => props.onRun()}
+              disabled={props.analysis.status === 'loading' || props.experiences.length === 0}
+              className="nova-btn-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RefreshCw size={16} className={props.analysis.status === 'loading' ? 'animate-spin' : ''} />
+              {props.analysis.status === 'loading' ? '分析しています…' : result ? 'もう一度分析する' : '分析を実行する'}
+            </button>
+          )
         }
       />
 
@@ -158,11 +165,14 @@ export default function Analysis(props: Props) {
       {props.experiences.length > 0 && props.analysis.status === 'idle' && (
         <div className="nova-card p-10 text-center">
           <Sparkles className="mx-auto mb-3 text-sky-400/60" size={28} />
-          <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。分析を実行してください。</p>
+          <p className="text-sm text-slate-300">{props.experiences.length}件の経験があります。分析すると発見が出ます。</p>
           <p className="mt-2 text-xs text-slate-500">初回だけモデル取得（約135MB）があります。詳細は設定へ。</p>
           {props.experiences.length < 3 && (
             <p className="mt-2 text-xs text-amber-200/80">経験が少ないうちは発見も仮説寄りになります。3件以上あるとつながりが見えやすくなります。</p>
           )}
+          <button onClick={() => props.onRun()} className="nova-btn-primary mt-5 min-h-11 px-5">
+            <Sparkles size={16} /> 分析を実行する
+          </button>
         </div>
       )}
 
