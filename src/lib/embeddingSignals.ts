@@ -28,9 +28,12 @@ function round(value: number): number {
 }
 
 function experienceDate(experience: Experience): Date {
-  const raw = experience.date ?? experience.createdAt;
-  const date = new Date(raw.length <= 10 ? `${raw}T00:00:00` : raw);
-  return Number.isNaN(date.getTime()) ? new Date(experience.createdAt) : date;
+  for (const raw of [experience.date, experience.createdAt]) {
+    if (!raw) continue;
+    const date = new Date(raw.length <= 10 ? `${raw}T00:00:00` : raw);
+    if (!Number.isNaN(date.getTime())) return date;
+  }
+  return new Date();
 }
 
 function dateKey(date: Date): string {
