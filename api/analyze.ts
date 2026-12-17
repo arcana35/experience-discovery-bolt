@@ -6,6 +6,7 @@
  * - キー未設定時は 503 を返し、クライアントがモック分析へフォールバックする。
  * - 写真dataUrlは受け取っても破棄し、説明文だけをAdaptionへ送る。
  */
+// ESM: relative imports need .js extension.
 
 import {
   cleanupAdaptionText,
