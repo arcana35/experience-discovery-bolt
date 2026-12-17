@@ -80,6 +80,10 @@ export default function Dashboard(props: DashboardProps) {
           <br />
           つながりを見つける。
         </h1>
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-slate-400 sm:text-base">
+          一文を残すだけ。経験同士のつながりを根拠付きで見つけ、
+          アイデアをx²+1（広げて、明日できる一歩）までつなげます。
+        </p>
 
         <div className="mt-10 sm:mt-12">
           <label htmlFor="quick-experience" className="sr-only">
@@ -98,7 +102,12 @@ export default function Dashboard(props: DashboardProps) {
           />
 
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button onClick={saveQuick} className="nova-btn-primary min-h-11 px-5">
+            <button
+              onClick={saveQuick}
+              className="nova-btn-primary min-h-11 px-5"
+              title="Ctrl+Enter（MacはCmd+Enter）でも保存できます"
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+            >
               <Save size={16} /> 保存する
             </button>
             <PhotoPicker photo={photo} onChange={setPhoto} compact />
@@ -117,11 +126,19 @@ export default function Dashboard(props: DashboardProps) {
                   if (!ok) setMessage('保存容量が足りませんでした。');
                 });
               }}
-              className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-sm text-slate-400 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className={
+                experiences.length === 0
+                  ? 'ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-sky-400/10 px-4 text-sm font-medium text-sky-100 ring-1 ring-sky-300/30 transition hover:bg-sky-400/20 disabled:cursor-not-allowed disabled:opacity-40'
+                  : 'ml-auto inline-flex min-h-11 items-center gap-1.5 text-sm text-slate-400 transition hover:text-white disabled:cursor-not-allowed disabled:opacity-40'
+              }
               title={props.analysisLoading ? '分析中です。完了してから試してください' : '初回分析ではEmbeddingモデル（約135MB）の取得があります'}
             >
               <Sparkles size={14} />
-              {props.analysisLoading ? '分析しています…' : 'サンプルで試す'}
+              {props.analysisLoading
+                ? '分析しています…'
+                : experiences.length === 0
+                  ? 'サンプル6件で1分デモ'
+                  : 'サンプルで試す'}
             </button>
           </div>
 

@@ -396,6 +396,17 @@ export default function IdeaDiscovery(props: Props) {
           .sort((a, b) => b.score - a.score || a.index - b.index)
           .map(({ idea, index, score }) => {
           const ideaId = idea.id ?? `idea-${index}`;
+          const relatedTitles = (idea.relatedDiscoveryIds ?? [])
+            .map((id) => result.discoveries.find((discovery) => discovery.id === id)?.title)
+            .filter((title): title is string => Boolean(title));
+          const evidenceCount = new Set([
+            ...(idea.evidenceExperienceIds ?? []),
+            ...(idea.relatedDiscoveryIds ?? []).flatMap(
+              (id) =>
+                result.discoveries.find((discovery) => discovery.id === id)
+                  ?.evidenceExperienceIds ?? [],
+            ),
+          ]).size;
           return (
             <Card key={ideaId} className="flex flex-col p-6 sm:p-7">
               <div className="mb-3 flex flex-wrap gap-2">
@@ -413,6 +424,15 @@ export default function IdeaDiscovery(props: Props) {
                 <h2 className="text-lg font-semibold leading-snug text-white hover:text-sky-100">{idea.title}</h2>
               </button>
               <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-300">{idea.summary}</p>
+              {(relatedTitles.length > 0 || evidenceCount > 0) && (
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                  つながり：
+                  {relatedTitles.length > 0
+                    ? `発見「${relatedTitles.slice(0, 2).join('」「')}」${relatedTitles.length > 2 ? `ほか${relatedTitles.length - 2}件` : ''}`
+                    : '経験の根拠から'}
+                  {evidenceCount > 0 && ` ・ 根拠の経験${evidenceCount}件`}
+                </p>
+              )}
               {renderExpansion(idea, ideaId)}
               {renderDetails(idea, index)}
               <button onClick={(event) => { captureTrigger(event.currentTarget); setSelectedId(ideaId); }} className="mt-4 inline-flex w-fit items-center gap-1 text-xs text-sky-300 hover:text-sky-200">詳細を開く <ArrowRight size={14} /></button>
