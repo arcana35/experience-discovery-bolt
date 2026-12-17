@@ -17,6 +17,7 @@ import {
   buildAnalysisSignals,
 } from '@/lib/analysisSignals';
 import { fallbackReasonFromServerError } from '@/lib/analysisFallback';
+import { cleanupAdaptionText } from '@/lib/adaptionOutputCleanup';
 import {
   getExperienceEmbeddings,
   type EmbeddingProgress,
@@ -224,16 +225,21 @@ function validIds(value: unknown, allowed: Set<string>): string[] {
 
 function cleanText(value: unknown, max = 1200): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const text = value.trim().slice(0, max);
+  const text = cleanupAdaptionText(value).trim().slice(0, max);
   return text || undefined;
 }
 
-function cleanStringList(value: unknown, maxItems = 8, maxLength = 80): string[] {
+function cleanStringList(
+  value: unknown,
+  maxItems = 8,
+  maxLength = 80,
+  cleanup = true,
+): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(
     value
       .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim().slice(0, maxLength))
+      .map((item) => (cleanup ? cleanupAdaptionText(item) : item).trim().slice(0, maxLength))
       .filter(Boolean),
   )].slice(0, maxItems);
 }
@@ -288,8 +294,8 @@ function normalizeApiResult(
         counterEvidenceExperienceIds: validIds(item.counterEvidenceExperienceIds, allowed)
           .filter((evidenceId) => !evidenceExperienceIds.includes(evidenceId))
           .slice(0, 8),
-        confidence: typeof item.confidence === 'string' && CONFIDENCES.has(item.confidence)
-          ? item.confidence as Discovery['confidence']
+        confidence: cleanText(item.confidence, 10) && CONFIDENCES.has(cleanText(item.confidence, 10) as string)
+          ? cleanText(item.confidence, 10) as Discovery['confidence']
           : undefined,
         kind: typeof item.kind === 'string' && DISCOVERY_KINDS.has(item.kind)
           ? item.kind as Discovery['kind']
@@ -322,12 +328,12 @@ function normalizeApiResult(
         direction: typeof item.direction === 'string' && IDEA_DIRECTIONS.has(item.direction)
           ? item.direction as Idea['direction']
           : undefined,
-        difficulty: typeof item.difficulty === 'string' && DIFFICULTIES.has(item.difficulty)
-          ? item.difficulty as Idea['difficulty']
+        difficulty: cleanText(item.difficulty, 20) && DIFFICULTIES.has(cleanText(item.difficulty, 20) as string)
+          ? cleanText(item.difficulty, 20) as Idea['difficulty']
           : undefined,
         evidenceExperienceIds,
         featureLabels: cleanStringList(item.featureLabels),
-        relatedDiscoveryIds: cleanStringList(item.relatedDiscoveryIds, 8, 120)
+        relatedDiscoveryIds: cleanStringList(item.relatedDiscoveryIds, 8, 120, false)
           .filter((discoveryId) => discoveryIds.has(discoveryId)),
         preferenceNote: cleanText(item.preferenceNote, 500),
       });
