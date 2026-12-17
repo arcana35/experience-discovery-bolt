@@ -44,6 +44,6 @@
         }, 8000);
       })();
     </script>
-    <script>(function(){var d=document.createElement("pre");d.id="diag";d.style.cssText="position:fixed;top:0;left:0;right:0;z-index:99999;color:red;background:white;padding:12px;white-space:pre-wrap;font-size:12px";d.textContent="DIAG BOOT";document.body.appendChild(d);function log(m){d.textContent+=String.fromCharCode(10)+m}window.addEventListener("error",function(e){var t=e.target;log("ERROR: "+(e.message||"")+" target="+(t&&(t.src||t.href||t.tagName)||"")+" "+((e.error&&e.error.stack)||""))},true);window.addEventListener("unhandledrejection",function(e){log("REJECT: "+((e.reason&&e.reason.stack)||e.reason))});var ce=console.error;console.error=function(){log("CONSOLE: "+Array.prototype.slice.call(arguments).map(function(a){return (a&&a.stack)||String(a)}).join(" | "));ce.apply(console,arguments)};setTimeout(function(){var r=document.getElementById("root");log("AFTER4S booted="+String(window.__EDA_BOOTED__)+" rootChildren="+(r?r.childNodes.length:"no-root")+" ready="+document.readyState)},4000)})();</script><!--DIAG2--><script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
