@@ -10,7 +10,7 @@
 import {
   cleanupAdaptionText,
   parseAdaptionHeadingSections,
-} from '../src/lib/adaptionOutputCleanup';
+} from '../src/lib/adaptionOutputCleanup.js';
 
 const ADAPTION_RESPONSES_ENDPOINT =
   'https://api.prod.adaptionlabs.ai/api/v1/responses';
