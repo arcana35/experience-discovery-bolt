@@ -120,6 +120,10 @@ export function ideaPreferenceScore(
   let score = 0;
   if (idea.direction) {
     score += profile.likedDirections.find((d) => d.direction === idea.direction)?.score ?? 0;
+    // 避けたい方向は負のscoreを持つため、そのまま減点として反映する。
+    score +=
+      (profile.avoidedDirections ?? []).find((d) => d.direction === idea.direction)
+        ?.score ?? 0;
   }
   (idea.featureLabels ?? []).forEach((label) => {
     score += profile.likedLabels.find((l) => l.label === label)?.score ?? 0;

@@ -323,12 +323,17 @@ export function buildTimeSignals(
       else trend = 'stable';
     }
 
-    const first = experienceDate(items[0]);
-    const last = experienceDate(items[items.length - 1]);
-    const durationDays = Math.max(
-      0,
-      Math.round((last.getTime() - first.getTime()) / 86_400_000),
-    );
+    const durationDays =
+      items.length === 0
+        ? 0
+        : Math.max(
+            0,
+            Math.round(
+              (experienceDate(items[items.length - 1]).getTime() -
+                experienceDate(items[0]).getTime()) /
+                86_400_000,
+            ),
+          );
 
     return {
       topicId: topic.id,

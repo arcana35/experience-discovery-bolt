@@ -65,10 +65,11 @@ function normalize(vector: number[]): number[] {
 
 function centroid(vectors: number[][]): number[] {
   if (vectors.length === 0) return [];
-  const dimensions = vectors[0].length;
+  // 次元が混ざった場合もNaNを作らないよう、最も短い次元へそろえる。
+  const dimensions = Math.min(...vectors.map((vector) => vector.length));
   const result = Array.from({ length: dimensions }, () => 0);
   vectors.forEach((vector) => {
-    const normalized = normalize(vector);
+    const normalized = normalize(vector.slice(0, dimensions));
     normalized.forEach((value, index) => {
       result[index] += value / vectors.length;
     });

@@ -180,6 +180,17 @@ export function buildChoiceQuestions(
         categories: [],
         priority: 98,
       });
+    } else if (feedback === 'fits') {
+      // 「当てはまる」と答えた発見は、不確実性の文言が付いていても深掘り側へ回す。
+      // （uncertaintyはほぼ全発見に付くため、後ろに置くとこの分岐へ届かない）
+      push({
+        id: `discovery-deepen-${key}`,
+        label: `「${title}」を感じたのは、どんな時ですか？`,
+        context: '合っていると答えた発見を、具体例で補うためです。',
+        options: ['作っている時', '学んでいる時', '人と関わる時', '一人で考える時', 'まだ分からない'],
+        categories: [],
+        priority: 82,
+      });
     } else if (
       discovery.confidence === '低' ||
       (discovery.counterEvidenceExperienceIds?.length ?? 0) > 0 ||
@@ -192,15 +203,6 @@ export function buildChoiceQuestions(
         options: ['あった', '少しあった', 'なかった', 'まだ分からない'],
         categories: [],
         priority: 100,
-      });
-    } else if (feedback === 'fits') {
-      push({
-        id: `discovery-deepen-${key}`,
-        label: `「${title}」を感じたのは、どんな時ですか？`,
-        context: '合っていると答えた発見を、具体例で補うためです。',
-        options: ['作っている時', '学んでいる時', '人と関わる時', '一人で考える時', 'まだ分からない'],
-        categories: [],
-        priority: 82,
       });
     }
   });
