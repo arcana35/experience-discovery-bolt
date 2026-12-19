@@ -42,7 +42,8 @@ export default function ExperienceForm({
 }: ExperienceFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [body, setBody] = useState(initial?.body ?? '');
-  const [date, setDate] = useState(initial?.date ?? '');
+  // 保存値がISO日時でも、date入力へ渡せるよう日付部分だけを初期値にする。
+  const [date, setDate] = useState(initial?.date?.slice(0, 10) ?? '');
   const [categories, setCategories] = useState<string[]>(
     initial ? experienceCategories(initial) : [],
   );
