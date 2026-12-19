@@ -174,9 +174,11 @@ export default function Settings(props: Props) {
           <button
             onClick={() => {
               if (props.experienceCount > 0 && !window.confirm('サンプル6件を今の経験に追加します。既存の経験は消えません。続けますか？')) return;
-              showMessage(props.onLoadSamples()
-                ? 'サンプル経験を入れました。すでに入っていた分は重複していません。'
-                : '保存容量が足りないため、サンプルを入れられませんでした。');
+              if (props.onLoadSamples()) {
+                showMessage('サンプル経験を入れました。すでに入っていた分は重複していません。');
+              } else {
+                showError('保存容量が足りないため、サンプルを入れられませんでした。');
+              }
             }}
             className="mt-5 rounded-xl bg-violet-400/15 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/30 transition hover:bg-violet-400/25"
           >
@@ -197,7 +199,8 @@ export default function Settings(props: Props) {
               link.href = url;
               link.download = `nova-backup-${new Date().toISOString().slice(0, 10)}.json`;
               link.click();
-              URL.revokeObjectURL(url);
+              // click直後に解放すると一部ブラウザでダウンロードが始まらない場合がある。
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000);
               showMessage('バックアップJSONを保存しました。写真データも含まれるため、取り扱いに注意してください。');
             }}
             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-sky-400/10 px-4 py-2.5 text-sm text-sky-100 ring-1 ring-sky-300/25 transition hover:bg-sky-400/20"
@@ -259,6 +262,8 @@ export default function Settings(props: Props) {
             <li>意味の近さ、話題クラスター、新しさはEmbeddingで計算します。失敗時はカテゴリ・キーワード判定へ戻ります。</li>
             <li>{isAdaptionAnalysisConfigured ? 'Adaption接続設定済みです。キー未設定・接続失敗・応答不正・時間切れ時はデモ分析へ自動的に戻り、理由を表示します。' : '発見とアイデアはデモ分析です。Adaption接続設定は無効です。'}</li>
             <li>写真分析とAI追加質問もデモ表示で、外部AIは使っていません。</li>
+            <li>学習済みモデルは現行APIでホストされておらず未接続です。公開版の分析はAdaption APIの現行モデルを使います。</li>
+            <li>x²+1の拡大案は現在デモ生成で、Adaption実生成には未接続です。</li>
             <li>改善比較の評価はデモデータです。</li>
           </ul>
         </Card>

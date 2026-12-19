@@ -404,8 +404,15 @@ export default function ConnectionMap(props: Props) {
 
   const embedding = props.result?.signals?.embedding;
   const projection = useMemo(
-    () => (embedding?.source === 'embedding' ? embedding.projection ?? [] : []),
-    [embedding],
+    () =>
+      embedding?.source === 'embedding'
+        ? (embedding.projection ?? []).filter((point) =>
+            props.experiences.some(
+              (experience) => experience.id === point.experienceId,
+            ),
+          )
+        : [],
+    [embedding, props.experiences],
   );
   const topics = props.result?.signals?.topics ?? [];
   const topicColor = (topicId?: string) => {

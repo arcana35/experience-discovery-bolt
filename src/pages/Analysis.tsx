@@ -66,11 +66,10 @@ const ANALYSIS_STEPS = [
 export default function Analysis(props: Props) {
   const result = props.analysis.status === 'done' ? props.analysis.result : null;
   const loadingProgress = props.analysis.status === 'loading' ? props.analysis.progress : null;
-  const localSignals = useMemo(
-    () => buildAnalysisSignals(props.experiences),
-    [props.experiences],
+  const signals = useMemo(
+    () => result?.signals ?? buildAnalysisSignals(props.experiences),
+    [props.experiences, result],
   );
-  const signals = result?.signals ?? localSignals;
   // 未分析の案内カードに実行ボタンを置く時は、見出し横と重ねない
   const runActionInIdleCard =
     analysisRunActionPlacement(props.analysis.status, props.experiences.length) ===
@@ -145,7 +144,7 @@ export default function Analysis(props: Props) {
         <div className="nova-card border-dashed p-12 text-center">
           <p className="text-sm text-slate-400">まず経験を記録してください。</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-            <button onClick={() => void props.onLoadSamplesAndAnalyze()} className="inline-flex items-center gap-2 rounded-xl bg-violet-400/10 px-4 py-2.5 text-sm text-violet-100 ring-1 ring-violet-300/25 hover:bg-violet-400/20">
+            <button onClick={() => void props.onLoadSamplesAndAnalyze()} className="inline-flex items-center gap-2 rounded-xl bg-sky-400/10 px-4 py-2.5 text-sm text-sky-100 ring-1 ring-sky-300/25 hover:bg-sky-400/20">
               <Sparkles size={16} /> サンプル6件で分析する
             </button>
             <button onClick={() => props.onGoExperience()} className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm text-slate-200 ring-1 ring-white/10 hover:bg-white/10">
@@ -223,7 +222,7 @@ export default function Analysis(props: Props) {
         <>
           <p className="mb-5 text-xs text-slate-500">
             {result.source === 'api'
-              ? 'Adaption分析の結果です。'
+              ? 'Adaption API（現行モデル）の分析結果です。'
               : result.fallbackReason
                 ? ANALYSIS_FALLBACK_NOTICE[result.fallbackReason]
                 : 'デモ分析の結果です。'}
@@ -309,7 +308,7 @@ export default function Analysis(props: Props) {
                   <h3 className="font-medium leading-relaxed text-white">{discovery.title}</h3>
                   <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-400">{discovery.description}</p>
                   <details className="mt-4">
-                    <summary className="cursor-pointer text-xs font-medium text-sky-300 hover:text-sky-200">なぜ？</summary>
+                    <summary className="cursor-pointer py-1 text-xs font-medium text-sky-300 hover:text-sky-200">根拠と反対側の根拠を見る</summary>
                     <div className="mt-3">
                   {discovery.reason && (
                     <p className="mt-3 rounded-xl bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-slate-400">

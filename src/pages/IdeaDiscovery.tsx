@@ -118,7 +118,7 @@ export default function IdeaDiscovery(props: Props) {
       <section className="nova-card nova-card-accent mt-4 p-5" aria-label="x²+1拡大版">
         <div className="flex items-start justify-between gap-3">
           <p className="text-xs font-semibold tracking-wide text-sky-200">x²+1</p>
-          <button type="button" onClick={() => props.onRemoveExpansion(ideaId)} className="text-[11px] text-slate-500 hover:text-slate-300">閉じる</button>
+          <button type="button" onClick={() => props.onRemoveExpansion(ideaId)} className="text-[11px] text-slate-500 hover:text-slate-300">拡大版を削除</button>
         </div>
         <div className="mt-3">
           <p className="text-[11px] font-medium text-sky-300">x² 広げた案</p>
@@ -341,6 +341,7 @@ export default function IdeaDiscovery(props: Props) {
           <span className="text-xs text-sky-200">2026 = 45² + 1</span>
         </p>
         <p className="mt-1 text-sm text-slate-300">アイデアを広げて、明日できる一歩まで。</p>
+        <p className="mt-1 text-xs text-slate-500">拡大案は現在デモ生成です。根拠の経験と好みの反応から決定的に作ります。</p>
       </section>
       {props.regenerating && (
         <p className="mb-4 rounded-2xl border border-sky-400/20 bg-sky-400/5 px-4 py-3 text-sm text-sky-100" aria-live="polite">

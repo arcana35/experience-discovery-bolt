@@ -245,8 +245,8 @@ export default function ExperienceLibrary(props: Props) {
                 <section className="mt-6">
                   <h3 className="text-sm font-medium text-white">印象に残ったこと</h3>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {[...(selected.answers.choices ?? []), selected.answers.otherChoice].filter(Boolean).map((item) => (
-                      <span key={item} className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-100 ring-1 ring-violet-300/25">{item}</span>
+                    {[...(selected.answers.choices ?? []), selected.answers.otherChoice].filter(Boolean).map((item, index) => (
+                      <span key={`${item}-${index}`} className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-100 ring-1 ring-violet-300/25">{item}</span>
                     ))}
                   </div>
                 </section>
