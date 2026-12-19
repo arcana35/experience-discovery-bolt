@@ -94,7 +94,7 @@ export default function IdeaLink({ onGoIdeas }: Props) {
         category: selectedSample.category,
         createdAt: new Date().toISOString(),
       };
-      const next = await analyzeExperienceIdeaLinks({ experience });
+      const recentExperiences: Experience[] = [selectedSample, ...samples.filter((sample) => sample.key !== selectedSample.key).sort((a, b) => b.date.localeCompare(a.date))].slice(0, 4).map((sample) => ({ id: sample.key, title: sample.title, body: sample.body, date: sample.date, category: sample.category, createdAt: new Date().toISOString() })); const next = await analyzeExperienceIdeaLinks({ experience, experiences: recentExperiences });
       setResult(next);
       setSelectedNodeId('new');
     } catch {
@@ -267,9 +267,9 @@ export default function IdeaLink({ onGoIdeas }: Props) {
             <h2 className="flex items-center gap-2 text-sm font-medium text-white">
               <Link2 size={15} className="text-sky-300" /> つながりの全体図
             </h2>
-            <span className="rounded-full bg-amber-400/10 px-2.5 py-0.5 text-[10px] text-amber-200 ring-1 ring-amber-300/25">
+            {result.source !== 'model' && (<span className="rounded-full bg-amber-400/10 px-2.5 py-0.5 text-[10px] text-amber-200 ring-1 ring-amber-300/25">
               モック応答
-            </span>
+            </span>)}
           </div>
 
           {/* つながりマップと同じベクトル描画: viewBox 100x100 のSVGで線と
@@ -419,7 +419,7 @@ export default function IdeaLink({ onGoIdeas }: Props) {
         <section className="mt-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-white">分析結果</h2>
-            <span className="text-[10px] text-amber-200/80">モック応答</span>
+            {result.source !== 'model' && (<span className="text-[10px] text-amber-200/80">モック応答</span>)}
           </div>
           {result.formattedOk ? (
             <>
