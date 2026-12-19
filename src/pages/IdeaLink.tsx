@@ -94,6 +94,7 @@ export default function IdeaLink({ onGoIdeas }: Props) {
         category: selectedSample.category,
         createdAt: new Date().toISOString(),
       };
+      // 学習データに合わせ、分析対象を先頭に最近の体験を最大4件まで送る
       const recentExperiences: Experience[] = [selectedSample, ...samples.filter((sample) => sample.key !== selectedSample.key).sort((a, b) => b.date.localeCompare(a.date))].slice(0, 4).map((sample) => ({ id: sample.key, title: sample.title, body: sample.body, date: sample.date, category: sample.category, createdAt: new Date().toISOString() })); const next = await analyzeExperienceIdeaLinks({ experience, experiences: recentExperiences });
       setResult(next);
       setSelectedNodeId('new');
