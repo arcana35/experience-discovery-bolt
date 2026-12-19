@@ -55,6 +55,19 @@ function cleanStoredString(value: unknown, max = 10000): string | undefined {
 function cleanStoredDate(value: unknown): string | undefined {
   const text = cleanStoredString(value, 60);
   if (!text) return undefined;
+  // 2026-02-30 のような存在しない日付は、Dateが翌月へ繰り上げてしまうため落とす。
+  const datePart = text.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+    const [year, month, day] = datePart.split('-').map(Number);
+    const check = new Date(year, month - 1, day);
+    if (
+      check.getFullYear() !== year ||
+      check.getMonth() !== month - 1 ||
+      check.getDate() !== day
+    ) {
+      return undefined;
+    }
+  }
   const date = new Date(text.length <= 10 ? `${text}T00:00:00` : text);
   return Number.isNaN(date.getTime()) ? undefined : text;
 }
@@ -74,7 +87,8 @@ function normalizeExperience(value: unknown): Experience | null {
   const id = cleanStoredString(value.id, 200);
   if (!id) return null;
   const body = typeof value.body === 'string' ? value.body.slice(0, 20000) : '';
-  const title = cleanStoredString(value.title, 300) ?? body.trim().slice(0, 36) ?? '写真の記録';
+  const title =
+    cleanStoredString(value.title, 300) || body.trim().slice(0, 36) || '写真の記録';
   const categories = cleanStoredStringList(value.categories, 12, 80);
   const legacyCategory = cleanStoredString(value.category, 80);
   if (categories.length === 0 && legacyCategory) categories.push(legacyCategory);
@@ -165,27 +179,167 @@ export function saveExperiences(experiences: Experience[]): boolean {
   return writeJson(EXPERIENCES_KEY, experiences);
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/**
+ * 保存済みsignalsは画面が数値・配列として直接使うため、浅い形だけでなく
+ * 実際に読む項目の型まで確かめる。不正ならsignalsだけ落とし、結果自体は残す
+ * （バックアップ読み込みでは、signals付きなのに落とされた場合に全体を拒否する）。
+ */
+function hasUsableSignalsShape(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const recordArray = (items: unknown): items is Record<string, unknown>[] =>
+    Array.isArray(items) && items.every(isRecord);
+  if (
+    !recordArray(value.emotions) ||
+    !recordArray(value.weekly) ||
+    !recordArray(value.monthly) ||
+    !recordArray(value.timeTopics) ||
+    !recordArray(value.novelty) ||
+    !recordArray(value.topics)
+  ) {
+    return false;
+  }
+  const pairOk = (pair: Record<string, unknown>) =>
+    typeof pair.aExperienceId === 'string' &&
+    typeof pair.bExperienceId === 'string' &&
+    isFiniteNumber(pair.similarity);
+  const embedding = value.embedding;
+  if (embedding !== undefined) {
+    if (!isRecord(embedding)) return false;
+    for (const key of ['pairs', 'closePairs', 'distantPairs', 'contrastPairs']) {
+      const pairs = embedding[key];
+      if (pairs !== undefined && (!recordArray(pairs) || !pairs.every(pairOk))) {
+        return false;
+      }
+    }
+    if (embedding.projection !== undefined) {
+      if (
+        !recordArray(embedding.projection) ||
+        !embedding.projection.every(
+          (point) =>
+            typeof point.experienceId === 'string' &&
+            isFiniteNumber(point.x) &&
+            isFiniteNumber(point.y),
+        )
+      ) {
+        return false;
+      }
+    }
+    if (embedding.relatedByExperience !== undefined) {
+      if (!isRecord(embedding.relatedByExperience)) return false;
+      for (const related of Object.values(embedding.relatedByExperience)) {
+        if (
+          !recordArray(related) ||
+          !related.every(
+            (item) =>
+              typeof item.experienceId === 'string' &&
+              isFiniteNumber(item.similarity),
+          )
+        ) {
+          return false;
+        }
+      }
+    }
+  }
+  return (
+    value.emotions.every(
+      (item) =>
+        typeof item.experienceId === 'string' &&
+        isFiniteNumber(item.valence) &&
+        isFiniteNumber(item.arousal),
+    ) &&
+    [...value.weekly, ...value.monthly].every(
+      (item) =>
+        typeof item.label === 'string' &&
+        isFiniteNumber(item.count) &&
+        (item.averageValence === null || isFiniteNumber(item.averageValence)),
+    ) &&
+    value.timeTopics.every(
+      (item) =>
+        typeof item.label === 'string' &&
+        typeof item.trend === 'string' &&
+        isFiniteNumber(item.recentCount) &&
+        isFiniteNumber(item.previousCount) &&
+        isFiniteNumber(item.durationDays),
+    ) &&
+    value.novelty.every(
+      (item) =>
+        typeof item.experienceId === 'string' &&
+        isFiniteNumber(item.noveltyScore) &&
+        isStringArray(item.reasons),
+    ) &&
+    value.topics.every(
+      (item) =>
+        typeof item.id === 'string' &&
+        typeof item.label === 'string' &&
+        isStringArray(item.experienceIds),
+    )
+  );
+}
+
 function normalizeAnalysisResult(value: unknown): AnalysisResult | null {
   const result = value;
   if (!isRecord(result) || !Array.isArray(result.discoveries) || !Array.isArray(result.ideas)) {
     return null;
   }
+  const discoveryKinds = new Set([
+    'interest', 'behavior', 'motivation', 'growth',
+    'hidden', 'contradiction', 'strength', 'change',
+  ]);
+  const confidences = new Set(['高', '中', '低']);
   const discoveries = result.discoveries.flatMap((item) => {
     if (!isRecord(item)) return [];
     const title = cleanStoredString(item.title, 300);
     const description = cleanStoredString(item.description, 3000);
     const evidenceExperienceIds = cleanStoredStringList(item.evidenceExperienceIds, 20, 200);
     if (!title || !description || evidenceExperienceIds.length === 0) return [];
+    const signals = isRecord(item.signals)
+      ? {
+          relatedness: isFiniteNumber(item.signals.relatedness)
+            ? item.signals.relatedness
+            : undefined,
+          relatednessSource:
+            item.signals.relatednessSource === 'embedding' ||
+            item.signals.relatednessSource === 'category-keyword'
+              ? (item.signals.relatednessSource as 'embedding' | 'category-keyword')
+              : undefined,
+          emotion: cleanStoredString(item.signals.emotion, 300),
+          timeTrend: cleanStoredString(item.signals.timeTrend, 500),
+          novelty: cleanStoredString(item.signals.novelty, 500),
+          topicLabel: cleanStoredString(item.signals.topicLabel, 300),
+          evidenceCount: isFiniteNumber(item.signals.evidenceCount)
+            ? item.signals.evidenceCount
+            : evidenceExperienceIds.length,
+        }
+      : undefined;
     return [{
-      ...item,
+      id: cleanStoredString(item.id, 200),
       title,
       description,
+      reason: cleanStoredString(item.reason, 3000),
       evidenceExperienceIds,
       counterEvidenceExperienceIds: cleanStoredStringList(item.counterEvidenceExperienceIds, 20, 200)
         .filter((id) => !evidenceExperienceIds.includes(id)),
-      featureLabels: undefined,
+      confidence: confidences.has(String(item.confidence))
+        ? (item.confidence as '高' | '中' | '低')
+        : undefined,
+      discoveredAt: cleanStoredString(item.discoveredAt, 60),
+      kind: discoveryKinds.has(String(item.kind))
+        ? (item.kind as AnalysisResult['discoveries'][number]['kind'])
+        : undefined,
+      signals,
+      uncertainty: cleanStoredString(item.uncertainty, 2000),
     }];
   });
+  const directions = new Set(['practical', 'exploratory', 'unexpected']);
+  const difficulties = new Set(['易しい', '普通', '難しい']);
   const ideas = result.ideas.flatMap((item) => {
     if (!isRecord(item)) return [];
     const title = cleanStoredString(item.title, 300);
@@ -194,32 +348,33 @@ function normalizeAnalysisResult(value: unknown): AnalysisResult | null {
     const firstStep = cleanStoredString(item.firstStep, 1000);
     if (!title || !summary || !reason || !firstStep) return [];
     return [{
-      ...item,
+      id: cleanStoredString(item.id, 200),
       title,
       summary,
       reason,
       firstStep,
+      direction: directions.has(String(item.direction))
+        ? (item.direction as AnalysisResult['ideas'][number]['direction'])
+        : undefined,
+      difficulty: difficulties.has(String(item.difficulty))
+        ? (item.difficulty as AnalysisResult['ideas'][number]['difficulty'])
+        : undefined,
       evidenceExperienceIds: cleanStoredStringList(item.evidenceExperienceIds, 20, 200),
       featureLabels: cleanStoredStringList(item.featureLabels, 12, 100),
       relatedDiscoveryIds: cleanStoredStringList(item.relatedDiscoveryIds, 12, 200),
+      preferenceNote: cleanStoredString(item.preferenceNote, 1000),
     }];
   });
   if (discoveries.length === 0 || ideas.length === 0) return null;
 
-  const signals = isRecord(result.signals)
-    && Array.isArray(result.signals.emotions)
-    && Array.isArray(result.signals.weekly)
-    && Array.isArray(result.signals.monthly)
-    && Array.isArray(result.signals.timeTopics)
-    && Array.isArray(result.signals.novelty)
-    && Array.isArray(result.signals.topics)
-    ? result.signals
+  const signals = hasUsableSignalsShape(result.signals)
+    ? (result.signals as AnalysisResult['signals'])
     : undefined;
 
   const source = result.source === 'api' ? 'api' : 'mock';
   return {
-    discoveries: discoveries as AnalysisResult['discoveries'],
-    ideas: ideas as AnalysisResult['ideas'],
+    discoveries,
+    ideas,
     analyzedAt: cleanStoredString(result.analyzedAt, 60) ?? new Date().toISOString(),
     source,
     // 旧データには無い項目。不正値やapi結果に付いたものは落とし、結果自体は残す
@@ -227,8 +382,8 @@ function normalizeAnalysisResult(value: unknown): AnalysisResult | null {
       source === 'mock' && isAnalysisFallbackReason(result.fallbackReason)
         ? result.fallbackReason
         : undefined,
-    inputExperienceIds: cleanStoredStringList(result.inputExperienceIds, 200, 200),
-    signals: signals as AnalysisResult['signals'],
+    inputExperienceIds: cleanStoredStringList(result.inputExperienceIds, 5000, 200),
+    signals,
   };
 }
 
@@ -292,13 +447,21 @@ function normalizeIdeaFeedback(value: unknown): Record<string, IdeaFeedback> {
   return Object.fromEntries(
     Object.entries(value).flatMap(([id, feedback]) => {
       if (!isRecord(feedback) || !verdicts.has(String(feedback.verdict))) return [];
+      const directions = new Set(['practical', 'exploratory', 'unexpected']);
+      const difficulties = new Set(['易しい', '普通', '難しい']);
       return [[id, {
-        ...feedback,
         ideaId: cleanStoredString(feedback.ideaId, 200) ?? id,
         ideaTitle: cleanStoredString(feedback.ideaTitle, 300) ?? '',
+        verdict: feedback.verdict as IdeaFeedback['verdict'],
         reasons: Array.isArray(feedback.reasons)
           ? feedback.reasons.filter((reason): reason is IdeaFeedback['reasons'][number] => reasons.has(String(reason)))
           : [],
+        direction: directions.has(String(feedback.direction))
+          ? (feedback.direction as IdeaFeedback['direction'])
+          : undefined,
+        difficulty: difficulties.has(String(feedback.difficulty))
+          ? (feedback.difficulty as IdeaFeedback['difficulty'])
+          : undefined,
         featureLabels: cleanStoredStringList(feedback.featureLabels, 12, 100),
         updatedAt: cleanStoredString(feedback.updatedAt, 60) ?? new Date().toISOString(),
       } as IdeaFeedback]];
@@ -558,8 +721,20 @@ export function saveBackupData(data: BackupData, previous: BackupData): boolean 
 
 /** Yes/NoでNo・分からないだった回答。経験としては保存せず、好み信号として軽く残す。 */
 export function loadYesNoSignals(): YesNoSignal[] {
-  const value = readJson<YesNoSignal[]>(YES_NO_SIGNAL_KEY, []);
-  return Array.isArray(value) ? value : [];
+  const value = readJson<unknown>(YES_NO_SIGNAL_KEY, []);
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((signal) => {
+    if (!isRecord(signal)) return [];
+    const promptId = cleanStoredString(signal.promptId, 200);
+    if (!promptId || (signal.answer !== 'no' && signal.answer !== 'unknown')) {
+      return [];
+    }
+    return [{
+      promptId,
+      answer: signal.answer,
+      answeredAt: cleanStoredString(signal.answeredAt, 60) ?? '',
+    }];
+  });
 }
 
 export function saveYesNoSignals(value: YesNoSignal[]): boolean {
@@ -579,11 +754,21 @@ export interface YesNoAnsweredState {
 
 /** 回答済みYes/No質問。未保存ならnull（初回に既存データから移行する）。 */
 export function loadYesNoAnswered(): YesNoAnsweredState | null {
-  const value = readJson<YesNoAnsweredState | null>(YES_NO_ANSWERED_KEY, null);
-  if (!value || typeof value !== 'object' || typeof value.answers !== 'object' || value.answers === null) {
-    return null;
+  const value = readJson<unknown>(YES_NO_ANSWERED_KEY, null);
+  if (!isRecord(value) || !isRecord(value.answers)) return null;
+  const answers: YesNoAnsweredState['answers'] = {};
+  for (const [promptId, record] of Object.entries(value.answers)) {
+    if (
+      isRecord(record) &&
+      (record.answer === 'yes' || record.answer === 'no' || record.answer === 'unknown')
+    ) {
+      answers[promptId] = {
+        answer: record.answer,
+        answeredAt: cleanStoredString(record.answeredAt, 60) ?? '',
+      };
+    }
   }
-  return { migrated: Boolean(value.migrated), answers: value.answers };
+  return { migrated: Boolean(value.migrated), answers };
 }
 
 export function saveYesNoAnswered(value: YesNoAnsweredState): boolean {

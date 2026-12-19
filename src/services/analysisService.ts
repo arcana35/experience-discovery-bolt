@@ -271,7 +271,15 @@ function normalizeApiResult(
   if (!isRecord(data) || data.source !== 'api') {
     throw new AnalysisApiError('API応答の形式が不正です', 'invalid-response');
   }
-  const allowed = new Set(experiences.map((experience) => experience.id));
+  const allIds = new Set(experiences.map((experience) => experience.id));
+  // サーバーは入力上限で経験を切り捨てる場合がある。実際に分析へ使われた
+  // IDだけを結果へ残し、切り捨て分を「分析済み」と誤表示しない。
+  const serverInputIds = validIds(data.inputExperienceIds, allIds);
+  const inputExperienceIds =
+    serverInputIds.length > 0
+      ? serverInputIds
+      : experiences.map((experience) => experience.id);
+  const allowed = new Set(inputExperienceIds);
 
   const discoveries: Discovery[] = [];
   const discoveryIds = new Set<string>();
@@ -352,7 +360,7 @@ function normalizeApiResult(
         ? data.analyzedAt
         : new Date().toISOString(),
     source: 'api',
-    inputExperienceIds: experiences.map((experience) => experience.id),
+    inputExperienceIds,
     signals,
   };
 }
