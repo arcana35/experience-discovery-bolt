@@ -272,7 +272,7 @@ export default function App() {
               onClick={() => go(item.id)}
               aria-current={selected ? 'page' : undefined}
               className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-xs transition ${
-                selected ? 'bg-white/8 font-medium text-white' : 'text-slate-500 hover:bg-white/5 hover:text-slate-200'
+                selected ? 'bg-white/10 font-medium text-white' : 'text-slate-500 hover:bg-white/5 hover:text-slate-200'
               }`}
             >
               <item.icon size={14} />
