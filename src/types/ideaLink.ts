@@ -2,7 +2,7 @@ import type { Experience } from './analysis';
 
 /**
  * 「昔のアイデアとのリンク」画面の型定義。
- * モデル（今はモック）の応答をそのまま表にできるよう、生テキストと
+ * モデル（学習モデル／モック）の応答をそのまま表にできるよう、生テキストと
  * 整形済み結果を分けて持つ。
  */
 
@@ -65,6 +65,10 @@ export interface IdeaLinkResult {
   formattedOk: boolean;
   /** 整形に失敗したときだけ入る、モデルの生テキスト（フォールバック表示用） */
   rawText: string;
+  /** 応答の由来。model=学習モデル、mock=モック応答 */
+  source: 'model' | 'mock';
+  /** モデル応答時のモデル名。モック時は null */
+  modelName: string | null;
 }
 
 export function confidenceLevelFromPercent(percent: number): '高' | '中' | '低' {
