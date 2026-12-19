@@ -132,6 +132,15 @@ function useAppData() {
     return true;
   };
 
+  /** 小さい状態（反応・保存状態）の保存失敗も、画面へ出して気づけるようにする。 */
+  const reportSmallSave = (saved: boolean) => {
+    if (!saved) {
+      setStorageError(
+        '反応や保存状態をブラウザへ保存できませんでした。画面を閉じると消える場合があります。',
+      );
+    }
+  };
+
   const addExperience = (input: ExperienceInput): boolean => {
     const now = new Date().toISOString();
     return persistExperiences([
@@ -141,6 +150,8 @@ function useAppData() {
   };
 
   const updateExperience = (id: string, input: ExperienceInput): boolean => {
+    // 削除・読み込みで対象が消えていたら、保存できたように見せない。
+    if (!experiences.some((experience) => experience.id === id)) return false;
     return persistExperiences(
       experiences.map((experience) =>
         experience.id === id
@@ -304,13 +315,13 @@ function useAppData() {
     if (feedback) next[discoveryId] = feedback;
     else delete next[discoveryId];
     setDiscoveryFeedback(next);
-    saveDiscoveryFeedback(next);
+    reportSmallSave(saveDiscoveryFeedback(next));
   };
 
   const setIdeaState = (ideaId: string, state: IdeaState) => {
     const next = { ...ideaStates, [ideaId]: state };
     setIdeaStates(next);
-    saveIdeaStates(next);
+    reportSmallSave(saveIdeaStates(next));
   };
 
   const setIdeaStatus = (ideaId: string, status: IdeaStatus) => {
@@ -327,7 +338,7 @@ function useAppData() {
       const next = { ...ideaFeedback };
       delete next[ideaId];
       setIdeaFeedbackState(next);
-      saveIdeaFeedback(next);
+      reportSmallSave(saveIdeaFeedback(next));
       return;
     }
     const next: Record<string, IdeaFeedback> = {
@@ -344,7 +355,7 @@ function useAppData() {
       },
     };
     setIdeaFeedbackState(next);
-    saveIdeaFeedback(next);
+    reportSmallSave(saveIdeaFeedback(next));
   };
 
   /** 好みを反映してアイデアを再生成する（分析の再実行） */
@@ -374,7 +385,7 @@ function useAppData() {
     const next = { ...ideaExpansions };
     delete next[ideaId];
     setIdeaExpansions(next);
-    saveIdeaExpansions(next);
+    reportSmallSave(saveIdeaExpansions(next));
   };
 
   const exportData = (): BackupData & { exportedAt: string } => ({
