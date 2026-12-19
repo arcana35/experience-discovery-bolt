@@ -1011,6 +1011,13 @@ function testIdeaPreferences(): void {
     );
     assert.equal(ordered[0].id, 'neutral');
     assert.match(ordered[1].preferenceNote ?? '', /後ろに置いています/);
+    // 特徴ラベルが無くても、避けたい方向そのものが減点になる
+    assert.ok(
+      ideaPreferenceScore(
+        makeIdea({ id: 'avoided-direction', direction: 'exploratory' }),
+        avoidedProfile,
+      ) < 0,
+    );
   });
 
   check('ideaPreferences: scoreは難しさ回避と新鮮さ歓迎を反映する', () => {
