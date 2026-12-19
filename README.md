@@ -17,7 +17,7 @@ npm run build
 npm run smoke
 ```
 
-公開版は https://experience-discovery-bolt.vercel.app/ です。1分デモの台本と提出前チェックリストは `docs/demo-script.md` にあります。ホームの「サンプルで分析まで試す」から固定サンプル6件を入れてそのまま分析し、根拠付き発見からアイデアまで辿れます。サンプル未投入で既存経験がある場合は追加確認が出ます。
+公開版は https://experience-discovery-bolt.vercel.app/ です。1分デモの台本と提出前チェックリストは `docs/demo-script.md` にあります。ホームの「サンプルで試す」（経験0件では「サンプル6件で1分デモ」）から固定サンプル6件を入れてそのまま分析し、根拠付き発見からアイデアまで辿れます。サンプル未投入で既存経験がある場合は追加確認が出ます。
 
 ## BoltとVS Codeの同期手順
 
@@ -61,6 +61,8 @@ GitHub main
 - 既定では発見とアイデアはデモ分析です。Adaption接続設定を有効にし、サーバー側にAPIキーが入った場合だけAdaption Responses APIを使います。
 - 感情は評価と文章中の手がかりからの推定です。感情モデルはまだ導入していません。
 - 写真分析とAI追加質問はデモ表示です。写真データ自体は外部AIへ送信しません。
+- x²+1の拡大案は決定的なデモ生成で、Adaption実生成には未接続です。
+- Adaptionで学習したモデルは現行APIでホストされておらず、公開版の分析には使っていません。公開版の実接続はAdaption APIの現行モデルです。学習runは活用賞提出用にtrained model IDを提出内容へコピーします。
 - 改善比較の評価はデモデータです。
 - ログインと外部データベースは含みません。公開版はVercelへデプロイ済みで、GitHub `main` へのpushで自動デプロイされます。
 
@@ -71,7 +73,7 @@ GitHub main
 Vercelのプロジェクト設定で、次の環境変数を設定します。`.env.example` は名前の見本で、実際のキーを書く場所ではありません。
 
 - `ADAPTION_API_KEY`: サーバー側だけで使うAdaption APIキー
-- `ADAPTION_MODEL`: 任意。未設定時は `qwen3.5-397b`
+- `ADAPTION_MODEL`: 任意。未設定時は `qwen4-35b-a3b`
 - `VITE_ADAPTION_ANALYSIS_ENABLED`: キー設定後に `true`。これは秘密情報ではなく、ブラウザが `/api/analyze` を呼ぶためのスイッチです
 
 `VITE_ADAPTION_ANALYSIS_ENABLED` が未設定・`false` の間は、ブラウザは `/api/analyze` を呼ばずデモ分析だけを使います。`true` でも `ADAPTION_API_KEY` が未設定ならサーバーは503を返し、画面は自動的にデモ分析へ戻ります。ローカルVite開発、Adaption側の失敗、壊れたJSON応答でも同じくデモ分析へ戻ります。戻った場合は理由の種別（キー未設定・接続失敗・応答不正・時間切れ・理由不明）を分析結果に保持し、発見・アイデア画面、サイドバー、設定の「デモ準備」に短く表示します。接続設定が無効な通常のデモ分析では理由を付けず、表示も増やしません。
@@ -111,5 +113,6 @@ Embeddingの初回通信は、Hugging Faceからモデルファイルを取得�
 x²+1の推論モデルは別に増やさず、Adaption接続時は既存モデルへ「拡大 → 次の一歩」の二段階promptを渡す設計です。APIキー未設定でも、根拠経験・方向・難しさ・好みから決定的にdemo生成します。
 
 アイデアへのフィードバックは「最近の好み」として集計し、好みの方向・特徴ラベル・合いやすい難易度を表示します。再生成時はモック分析でも並び順、最初の一歩の小ささ、理由表示が変わります。Adaption接続時は好み要約だけをサーバー経由で渡し、性格判定には使わない指示を付けます。
+
 <!-- redeploy check: Adaption trained model (2026-12-17) -->
 <!-- redeploy: revert ADAPTION_MODEL to qwen4-35b-a3b (trained model not found via API) -->
