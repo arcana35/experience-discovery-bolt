@@ -6,7 +6,8 @@
  * - キー未設定時は 503 を返し、クライアントがモック分析へフォールバックする。
  * - 写真dataUrlは受け取っても破棄し、説明文だけをAdaptionへ送る。
  *
- * mode='comparison' の時だけ二つの推論を並列実行する（通常分析は現行1モデル）。
+ * 注意: 現在のhandlerはA側（discovery）だけを実行する。下記のB側profileと
+ * mode='comparison' の並列実行は、このファイルではまだhandlerへ接続されていない。
  * - A（経験発見）: ADAPTION_API_KEY_A / ADAPTION_MODEL_A、未設定時は
  *   ADAPTION_API_KEY / ADAPTION_MODEL へ戻る。
  * - B（アイデアリンク／別視点）: ADAPTION_API_KEY_B / ADAPTION_MODEL_B。
@@ -763,7 +764,14 @@ export function normalizeAdaptionResult(
         reason: cleanModelString(item.reason, 1000) || undefined,
         evidenceExperienceIds,
         counterEvidenceExperienceIds,
-        confidence: CONFIDENCES.has(confidence) ? confidence : '低',
+        // 自己申告confidenceの上限: 根拠1件のみ、または反証がある場合は「高」にしない
+        confidence:
+          CONFIDENCES.has(confidence) &&
+          !(confidence === '高' && (evidenceExperienceIds.length < 2 || counterEvidenceExperienceIds.length > 0))
+            ? confidence
+            : confidence === '高'
+              ? '中'
+              : '低',
         discoveredAt: analyzedAt,
         kind: DISCOVERY_KINDS.has(kind) ? kind : 'hidden',
         uncertainty:
@@ -969,8 +977,14 @@ function requestAllowed(req: ApiRequest, cost = 1): { ok: true } | { ok: false; 
   if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
     return { ok: false, status: 413, error: 'REQUEST_TOO_LARGE' };
   }
-  const forwarded = headerValue(req, 'x-forwarded-for').split(',')[0]?.trim();
-  const key = forwarded || headerValue(req, 'x-real-ip') || 'unknown';
+  // x-forwarded-for の先頭はクライアントが偽装できる場合があるため、
+  // プラットフォームが付ける x-real-ip を優先し、無ければ末尾の値を使う。
+  const forwarded = headerValue(req, 'x-forwarded-for')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const key =
+    headerValue(req, 'x-real-ip') || forwarded[forwarded.length - 1] || 'unknown';
   const now = Date.now();
   const recent = (rateLimitBuckets.get(key) ?? []).filter((time) => now - time < RATE_LIMIT_WINDOW_MS);
   if (recent.length + cost > RATE_LIMIT_MAX) {
@@ -988,7 +1002,20 @@ function requestAllowed(req: ApiRequest, cost = 1): { ok: true } | { ok: false; 
 }
 
 function parseRequestBody(body: unknown): JsonRecord {
-  if (isRecord(body)) return body;
+  const encoder = new TextEncoder();
+  if (
+    typeof body === 'string' &&
+    encoder.encode(body).length > MAX_REQUEST_BYTES
+  ) {
+    throw new Error('REQUEST_TOO_LARGE');
+  }
+  if (isRecord(body)) {
+    // content-length が無い／偽装された場合でも、解析済み本文の実サイズで上限を守る。
+    if (encoder.encode(JSON.stringify(body)).length > MAX_REQUEST_BYTES) {
+      throw new Error('REQUEST_TOO_LARGE');
+    }
+    return body;
+  }
   if (typeof body === 'string' && body.trim()) {
     const parsed: unknown = JSON.parse(body);
     if (isRecord(parsed)) return parsed;
@@ -1032,8 +1059,12 @@ export default async function handler(
     signals = summarizeSignals(body.signals);
     ideaPreferences = sanitizeIdeaPreferences(body.ideaPreferences);
     discoveryFeedback = sanitizeDiscoveryFeedback(body.discoveryFeedback);
-  } catch {
-    res.status(400).json({ error: 'INVALID_REQUEST' });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'REQUEST_TOO_LARGE') {
+      res.status(413).json({ error: 'REQUEST_TOO_LARGE' });
+    } else {
+      res.status(400).json({ error: 'INVALID_REQUEST' });
+    }
     return;
   }
 
